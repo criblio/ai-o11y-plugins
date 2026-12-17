@@ -7,8 +7,9 @@ import { decodeQueueFile } from '../../policy-core/src/index.js';
 import { policyCachePath, writePolicyCache } from '../src/cache.js';
 import { runHookCommand } from '../src/cli.js';
 import { NOT_LOADED } from '../src/constants.js';
-import { countPendingQueueRecords, listQueueFilesSync } from '../src/fsQueueIo.js';
+import { countPendingQueueRecords, createFsQueueIo, listQueueFilesSync } from '../src/fsQueueIo.js';
 import { handleHookEvent } from '../src/handlers.js';
+import { acquireWorkerLock, WORKER_LOCK_FILE } from '../src/worker.js';
 
 function makeTempDir() {
   return mkdtempSync(path.join(os.tmpdir(), 'cribl-codex-hooks-'));
@@ -556,6 +557,73 @@ test('runHookCommand top-level safety net fails closed with exit 2 and safe stde
     });
     assert.equal(startFail.exitCode, 0);
     assert.equal(startFail.stderr, 'The Cribl policy check failed (timeout), so this was blocked.\n');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('SessionEnd skips draining while worker.lock is held by a live worker and drains cleanly when unheld', async () => {
+  const root = makeTempDir();
+  try {
+    const env = envFor(root);
+    const stateDir = env.CRIBL_POLICY_STATE_DIR;
+    const policy = samplePolicy([
+      {
+        rule_id: 'ssn',
+        description: 'SSN',
+        pattern: '\\b\\d{3}-\\d{2}-\\d{4}\\b',
+        flags: '',
+        context_keywords: [],
+        actions: { prompt: 'block', tool_input: 'off', tool_output: 'off' },
+      },
+    ]);
+    writePolicyCache(stateDir, {
+      policy,
+      policy_source: 'endpoint',
+      otlp_logs_url: 'https://otlp.example.test/v1/logs',
+      fetched_at: 1000,
+    });
+
+    // Queue a violation without spawning a real background worker
+    await handleHookEvent(
+      { hook_event_name: 'UserPromptSubmit', session_id: 's-lock', prompt: 'ssn 123-45-6789' },
+      { env, homeDir: root, now: () => 2000, spawnWorker: () => false },
+    );
+    assert.equal(countPendingQueueRecords(path.join(stateDir, 'queue')), 1);
+
+    const posted = [];
+    const queueIo = createFsQueueIo({
+      fetch: async (url, init) => {
+        posted.push({ url, body: JSON.parse(init.body) });
+        return { ok: true, status: 200 };
+      },
+    });
+
+    // Simulate a live detached worker holding worker.lock
+    const release = acquireWorkerLock(stateDir, 2000);
+    assert.ok(release, 'should acquire worker.lock');
+    try {
+      const skipped = await handleHookEvent(
+        { hook_event_name: 'SessionEnd', session_id: 's-lock' },
+        { env, homeDir: root, now: () => 2050, queueIo },
+      );
+      assert.equal(skipped.exitCode, 0);
+      assert.equal(posted.length, 0, 'SessionEnd must not race a live worker holding worker.lock');
+      assert.equal(existsSync(path.join(stateDir, WORKER_LOCK_FILE)), true, 'must leave worker.lock intact');
+      assert.equal(countPendingQueueRecords(path.join(stateDir, 'queue')), 1);
+    } finally {
+      release();
+    }
+
+    // Once worker.lock is free, SessionEnd drains the queue and releases the lock
+    const flushed = await handleHookEvent(
+      { hook_event_name: 'SessionEnd', session_id: 's-lock' },
+      { env, homeDir: root, now: () => 2100, queueIo },
+    );
+    assert.equal(flushed.exitCode, 0);
+    assert.equal(posted.length, 1, 'SessionEnd drains queued records once lock is unheld');
+    assert.equal(existsSync(path.join(stateDir, WORKER_LOCK_FILE)), false, 'SessionEnd releases worker.lock');
+    assert.equal(countPendingQueueRecords(path.join(stateDir, 'queue')), 0);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

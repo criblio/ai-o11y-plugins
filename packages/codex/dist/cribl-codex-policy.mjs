@@ -724,7 +724,7 @@ import path from 'node:path';
 
 // src/constants.js
 var CLIENT = 'codex';
-var MOD_VERSION = '0.1.0';
+var MOD_VERSION = '0.1.1';
 var MIN_CODEX_VERSION = '0.173.0';
 var NOT_LOADED = "Cribl policy hasn't loaded, so this was blocked.";
 var INITIAL_LOAD_TIMEOUT_MS = 5e3;
@@ -2443,6 +2443,10 @@ function handlePostToolUse({
   return { exitCode: 0, stdout: '' };
 }
 async function handleSessionEnd({ config, stateDir, queueIo, now }) {
+  const release = acquireWorkerLock(stateDir, now());
+  if (!release) {
+    return { exitCode: 0, stdout: '' };
+  }
   try {
     const { cache } = readPolicyCache(stateDir);
     await drainQueueFiles({
@@ -2452,7 +2456,10 @@ async function handleSessionEnd({ config, stateDir, queueIo, now }) {
       now,
       maxDurationMs: SESSION_END_FLUSH_TIMEOUT_MS,
     });
-  } catch {}
+  } catch {
+  } finally {
+    release();
+  }
   return { exitCode: 0, stdout: '' };
 }
 

@@ -1,5 +1,5 @@
 export const CLIENT = 'codex';
-export const MOD_VERSION = '0.1.0';
+export const MOD_VERSION = '0.1.1';
 export const MIN_CODEX_VERSION = '0.173.0';
 export const NOT_LOADED = "Cribl policy hasn't loaded, so this was blocked.";
 

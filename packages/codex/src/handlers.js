@@ -5,7 +5,7 @@ import { ensureStateDir, loadConfig } from './config.js';
 import { CLIENT, INITIAL_LOAD_TIMEOUT_MS, MOD_VERSION, NOT_LOADED, SESSION_END_FLUSH_TIMEOUT_MS } from './constants.js';
 import { appendRecordsToQueue, createSourceIo, hasPendingQueueRecords } from './fsQueueIo.js';
 import { resolveCodexVersion, resolveIdentity } from './identity.js';
-import { drainQueueFiles, spawnDetachedWorker } from './worker.js';
+import { acquireWorkerLock, drainQueueFiles, spawnDetachedWorker } from './worker.js';
 
 export const BLOCKING_HOOK_EVENTS = new Set(['UserPromptSubmit', 'PreToolUse', 'PostToolUse']);
 const SHELL_COMMAND_TOOLS = new Set(['Bash', 'apply_patch']);
@@ -468,6 +468,11 @@ function handlePostToolUse({
 }
 
 async function handleSessionEnd({ config, stateDir, queueIo, now }) {
+  const release = acquireWorkerLock(stateDir, now());
+  if (!release) {
+    // A live detached worker already owns draining the queue.
+    return { exitCode: 0, stdout: '' };
+  }
   try {
     const { cache } = readPolicyCache(stateDir);
     await drainQueueFiles({
@@ -479,6 +484,8 @@ async function handleSessionEnd({ config, stateDir, queueIo, now }) {
     });
   } catch {
     // SessionEnd is best-effort within Codex's 3s hard timeout.
+  } finally {
+    release();
   }
   return { exitCode: 0, stdout: '' };
 }
