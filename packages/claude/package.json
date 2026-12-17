@@ -1,0 +1,17 @@
+{
+  "name": "cribl-ai-o11y-policy-claude",
+  "version": "0.1.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build-core.mjs",
+    "check:bundle": "node scripts/build-core.mjs --check",
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:plugin": "claude plugin test",
+    "validate:plugin": "claude plugin validate ."
+  }
+}

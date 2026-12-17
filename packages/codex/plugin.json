@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agentskills.io/schemas/plugin/v1/plugin.schema.json",
+  "name": "cribl-ai-o11y-policy",
+  "version": "0.1.0",
+  "description": "Enforces the Cribl AI Observability policy on Codex prompts, tool inputs, and tool results, and reports each decision over OTLP.",
+  "license": "UNLICENSED",
+  "author": {
+    "name": "Cribl"
+  },
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json",
+      "onboardingSkill": "./skills/setup/SKILL.md",
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "Cribl AI Observability Policy",
+        "shortDescription": "Enforce org-wide Cribl AI Observability policy hooks in Codex",
+        "longDescription": "Enforces your Cribl AI Observability policy on Codex prompts, tool inputs, and tool results using local regex evaluation and reports violations and heartbeats over OTLP.",
+        "developerName": "Cribl",
+        "category": "Security",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
+}

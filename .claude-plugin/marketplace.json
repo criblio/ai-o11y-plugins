@@ -1,0 +1,17 @@
+{
+  "name": "ai-o11y-plugins",
+  "owner": {
+    "name": "Cribl"
+  },
+  "metadata": {
+    "description": "Cribl AI Observability Policy Enforcement plugins for AI coding agents."
+  },
+  "plugins": [
+    {
+      "name": "cribl-ai-o11y-policy",
+      "source": "./packages/claude",
+      "description": "Enforce Cribl AI Observability data policies on Claude Code prompts, tool inputs, and tool results.",
+      "version": "0.1.1"
+    }
+  ]
+}

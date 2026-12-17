@@ -1,0 +1,7 @@
+{
+  "managed_only": true,
+  "cribl_api_url": "https://<workspace>-<org>.cribl.cloud/api/v1",
+  "cribl_policy_macro": "ai_o11y_policy",
+  "cribl_client_id": "<YOUR_CLIENT_ID>",
+  "cribl_client_secret_file": "/etc/codex/cribl-policy.secret"
+}

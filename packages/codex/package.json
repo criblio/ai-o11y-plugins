@@ -1,0 +1,16 @@
+{
+  "name": "cribl-ai-o11y-policy-codex",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check:bundle": "node scripts/build.mjs --check",
+    "package:mdm": "node scripts/package-mdm.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "name": "cribl-ai-o11y-policy",
+  "displayName": "Cribl AI Observability policy",
+  "version": "0.1.1",
+  "license": "UNLICENSED",
+  "description": "Enforces the Cribl AI Observability policy on prompts, tool inputs, and tool results, and reports each decision over OTLP.",
+  "author": {
+    "name": "Cribl"
+  },
+  "userConfig": {
+    "cribl_api_url": {
+      "type": "string",
+      "title": "Cribl API URL (required)",
+      "description": "Required unless Policy file is set. Your Cribl API base URL, such as https://<tenant>/api/v1. The policy is read from the Search Macro at {url}/m/default_search/search/macros/{macro}."
+    },
+    "cribl_client_id": {
+      "type": "string",
+      "title": "Cribl client ID (required)",
+      "description": "Required unless Policy file is set. Client ID of the least-privilege API credential granted MacroRead on the policy Search Macro."
+    },
+    "cribl_client_secret": {
+      "type": "string",
+      "title": "Cribl client secret (required)",
+      "description": "Required unless Policy file is set. Client secret of the API credential used to read the policy.",
+      "sensitive": true
+    },
+    "cribl_policy_macro": {
+      "type": "string",
+      "title": "Policy Search Macro ID (optional)",
+      "description": "Optional. ID of the Cribl Search Macro in default_search holding the published policy envelope. Defaults to ai_o11y_policy.",
+      "default": "ai_o11y_policy"
+    },
+    "cribl_auth_url": {
+      "type": "string",
+      "title": "Cribl token URL (optional)",
+      "description": "Optional. OAuth token endpoint the client credentials are exchanged at. Defaults to https://login.cribl.cloud/oauth/token (staging uses https://login.cribl-staging.cloud/oauth/token).",
+      "default": "https://login.cribl.cloud/oauth/token"
+    },
+    "cribl_auth_audience": {
+      "type": "string",
+      "title": "Cribl token audience (optional)",
+      "description": "Optional. Audience sent with the token request. Defaults to https://api.cribl.cloud (staging uses https://api.cribl-staging.cloud).",
+      "default": "https://api.cribl.cloud"
+    },
+    "policy_file": {
+      "type": "file",
+      "title": "Policy file (optional)",
+      "description": "Optional. A policy exported from AI Observability. When set, it replaces the Cribl API settings above."
+    },
+    "otlp_endpoint": {
+      "type": "string",
+      "title": "OTLP logs URL (optional)",
+      "description": "Optional. Overrides the OTLP/HTTP logs URL published in the AI Observability policy Search Macro. Leave unset so the plugin learns the URL from the macro."
+    }
+  }
+}

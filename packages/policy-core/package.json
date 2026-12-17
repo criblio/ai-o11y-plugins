@@ -1,0 +1,39 @@
+{
+  "name": "@cribl/ai-o11y-policy-core",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./schema": {
+      "types": "./src/schema.d.ts",
+      "default": "./src/schema.js"
+    },
+    "./policy": {
+      "types": "./src/policy.d.ts",
+      "default": "./src/policy.js"
+    },
+    "./events": {
+      "types": "./src/events.d.ts",
+      "default": "./src/events.js"
+    },
+    "./queue": {
+      "types": "./src/queue.d.ts",
+      "default": "./src/queue.js"
+    },
+    "./source": {
+      "types": "./src/source.d.ts",
+      "default": "./src/source.js"
+    }
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

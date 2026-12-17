@@ -1,0 +1,53 @@
+allow_managed_hooks_only = true
+
+[features]
+hooks = true
+# Optional hardening: disable resumable write_stdin polls
+# unified_exec = false
+
+[hooks]
+managed_dir = "/etc/codex/hooks"
+windows_managed_dir = 'C:\ProgramData\OpenAI\Codex\hooks'
+
+[[hooks.SessionStart]]
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = "node /etc/codex/hooks/cribl-codex-policy.mjs hook"
+command_windows = 'node C:\ProgramData\OpenAI\Codex\hooks\cribl-codex-policy.mjs hook'
+timeout = 10
+
+[[hooks.UserPromptSubmit]]
+[[hooks.UserPromptSubmit.hooks]]
+type = "command"
+command = "node /etc/codex/hooks/cribl-codex-policy.mjs hook"
+command_windows = 'node C:\ProgramData\OpenAI\Codex\hooks\cribl-codex-policy.mjs hook'
+timeout = 10
+onFailure = "block"
+statusMessage = "Checking Cribl policy"
+
+[[hooks.PreToolUse]]
+matcher = "*"
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "node /etc/codex/hooks/cribl-codex-policy.mjs hook"
+command_windows = 'node C:\ProgramData\OpenAI\Codex\hooks\cribl-codex-policy.mjs hook'
+timeout = 10
+onFailure = "block"
+statusMessage = "Checking Cribl policy"
+
+[[hooks.PostToolUse]]
+matcher = "*"
+[[hooks.PostToolUse.hooks]]
+type = "command"
+command = "node /etc/codex/hooks/cribl-codex-policy.mjs hook"
+command_windows = 'node C:\ProgramData\OpenAI\Codex\hooks\cribl-codex-policy.mjs hook'
+timeout = 10
+onFailure = "block"
+statusMessage = "Checking Cribl policy"
+
+[[hooks.SessionEnd]]
+[[hooks.SessionEnd.hooks]]
+type = "command"
+command = "node /etc/codex/hooks/cribl-codex-policy.mjs hook"
+command_windows = 'node C:\ProgramData\OpenAI\Codex\hooks\cribl-codex-policy.mjs hook'
+timeout = 3

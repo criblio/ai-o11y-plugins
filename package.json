@@ -1,0 +1,29 @@
+{
+  "name": "ai-o11y-plugins",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "packages/policy-core",
+    "packages/claude",
+    "packages/codex"
+  ],
+  "scripts": {
+    "build": "npm run build -w packages/claude && npm run build -w packages/codex",
+    "check:bundle": "npm run check:bundle -w packages/claude && npm run check:bundle -w packages/codex",
+    "test": "npm run test:core && npm run test:claude && npm run test:codex",
+    "test:core": "npm test -w packages/policy-core",
+    "test:claude": "npm test -w packages/claude",
+    "test:codex": "npm test -w packages/codex",
+    "package:codex:mdm": "npm run package:mdm -w packages/codex",
+    "validate:claude": "claude plugin validate . && claude plugin validate packages/claude"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.1",
+    "prettier": "^3.8.3"
+  }
+}
