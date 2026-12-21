@@ -94,6 +94,8 @@ Deploy `cribl-codex-policy.mjs` (`0755`, root-owned) to `/etc/codex/hooks/cribl-
 Lock down Codex hooks in managed `requirements.toml` (also shipped as [`examples/requirements.toml.example`](./examples/requirements.toml.example)):
 
 ```toml
+# Strict lockdown: skips user, project, and plugin hooks.
+# Omit or set false to allow developer hooks alongside immutable org hooks.
 allow_managed_hooks_only = true
 
 [features]
@@ -134,7 +136,12 @@ command = "node /etc/codex/hooks/cribl-codex-policy.mjs hook"
 timeout = 3
 ```
 
-When `"managed_only": true` is set in the managed config file, all user config files (`$PLUGIN_DATA/config.json`, `$CODEX_HOME/cribl-policy.json`) and user environment overrides are ignored.
+**Choosing a managed-hooks posture:**
+
+- **Strict lockdown (`allow_managed_hooks_only = true`, default):** Only org-managed hooks run; user, project, session, and plugin hooks are skipped. Required when your organization relies on non-bypassable `PreToolUse` redaction (`updatedInput`), because Codex resolves concurrent `PreToolUse` rewrites by last-to-finish.
+- **Coexistence (`allow_managed_hooks_only` omitted or `false`):** Developers can keep their own user, project, and plugin hooks while Cribl's org-defined hooks in `requirements.toml` stay auto-trusted, cannot be disabled in `/hooks` or `config.toml`, and always win on `Block`/`Deny`. Under coexistence, prefer **Block** over **Redact** on `tool_input` for high-sensitivity rules so untrusted user `PreToolUse` hooks cannot overwrite `updatedInput`.
+
+When `"managed_only": true` is set in `/etc/codex/cribl-policy.json`, all user config files (`$PLUGIN_DATA/config.json`, `$CODEX_HOME/cribl-policy.json`) and user environment overrides are ignored.
 
 ### 4. Offline / MDM File-Based Mode (`policy_file`)
 

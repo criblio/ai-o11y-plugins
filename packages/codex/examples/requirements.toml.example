@@ -1,3 +1,7 @@
+# Strict lockdown (recommended for non-bypassable PreToolUse redaction): skips user, project,
+# and plugin hooks. Omit or set `false` to allow developer hooks to coexist alongside org hooks
+# (org hooks stay auto-trusted/non-disableable and always win on Block/Deny; prefer Block over
+# Redact on tool_input for high-sensitivity rules under coexistence).
 allow_managed_hooks_only = true
 
 [features]
