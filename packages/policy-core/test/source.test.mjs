@@ -76,7 +76,7 @@ test('the endpoint path exchanges client credentials, then GETs the Search Macro
     text: macroBody({ policy: FIXTURE_POLICY, otlp_logs_url: null }),
   });
   const tokens = { value: null, expiresAt: 0 };
-  const config = readConfig({ ...OPTIONS, cribl_auth_audience: 'https://api.cribl-staging.cloud' });
+  const config = readConfig({ ...OPTIONS, cribl_auth_audience: 'https://api.example.com' });
   const loaded = await fetchPolicy(io, config, tokens, 0);
   assert.equal(loaded.source, 'endpoint');
   assert.equal(loaded.response.kind, 'document');
@@ -86,7 +86,7 @@ test('the endpoint path exchanges client credentials, then GETs the Search Macro
     grant_type: 'client_credentials',
     client_id: 'client-id',
     client_secret: 'client-secret',
-    audience: 'https://api.cribl-staging.cloud',
+    audience: 'https://api.example.com',
   });
   assert.equal(get.url, 'https://tenant.example.com/api/v1/m/default_search/search/macros/ai_o11y_policy');
   assert.equal(get.init.headers.authorization, 'Bearer tok');

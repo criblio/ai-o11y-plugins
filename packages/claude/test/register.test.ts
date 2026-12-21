@@ -899,7 +899,7 @@ test('session.end re-reads the session id for the reports it saves', FILE_OPTION
   expect(saved.records.length).toBeGreaterThan(0);
 });
 
-// ── NUG-1344: Edge-triggered heartbeats on policy version/source transitions ─
+// ── Edge-triggered heartbeats on policy version/source transitions ────────────
 
 function heartbeatsOf(h: Host) {
   return logs(h)
@@ -911,7 +911,7 @@ function heartbeatsOf(h: Host) {
 }
 
 test(
-  'NUG-1344: failed startup emits none heartbeat, then 5s retry emits follow-up heartbeat for loaded version',
+  'failed startup emits none heartbeat, then 5s retry emits follow-up heartbeat for loaded version',
   ENDPOINT_OPTIONS,
   async ($, on) => {
     const v1 = { ...FIXTURE_POLICY, version: 1 };
@@ -937,7 +937,7 @@ test(
 );
 
 test(
-  'NUG-1344: 30-minute refresh loading a new policy version emits a follow-up heartbeat',
+  '30-minute refresh loading a new policy version emits a follow-up heartbeat',
   ENDPOINT_OPTIONS,
   async ($, on) => {
     const v1 = { ...FIXTURE_POLICY, version: 1 };
@@ -964,7 +964,7 @@ test(
 );
 
 test(
-  'NUG-1344: 30-minute refresh returning the same policy version does not emit a duplicate heartbeat',
+  '30-minute refresh returning the same policy version does not emit a duplicate heartbeat',
   ENDPOINT_OPTIONS,
   async ($, on) => {
     const v1 = { ...FIXTURE_POLICY, version: 1 };
@@ -989,7 +989,7 @@ test(
 );
 
 test(
-  'NUG-1344: 30-minute refresh failure keeps current policy and does not emit a duplicate heartbeat',
+  '30-minute refresh failure keeps current policy and does not emit a duplicate heartbeat',
   ENDPOINT_OPTIONS,
   async ($, on) => {
     const v1 = { ...FIXTURE_POLICY, version: 1 };
@@ -1013,7 +1013,7 @@ test(
 );
 
 test(
-  'NUG-1344: 30-minute refresh returning {status:"none"} clears policy and emits a none heartbeat',
+  '30-minute refresh returning {status:"none"} clears policy and emits a none heartbeat',
   ENDPOINT_OPTIONS,
   async ($, on) => {
     const v1 = { ...FIXTURE_POLICY, version: 1 };

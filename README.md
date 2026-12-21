@@ -69,7 +69,8 @@ npm run validate:claude
 | `npm run test:core`       | Run `packages/policy-core` unit and schema tests                             |
 | `npm run test:claude`     | Run `packages/claude` unit and bundle freshness tests                        |
 | `npm run test:codex`      | Run `packages/codex` unit, bundle, worker, and E2E tests                     |
-| `npm run validate:claude` | Validate both the root marketplace manifest and `packages/claude` plugin     |
+| `npm run validate:claude` | Validate both the root marketplace manifest and `packages/claude` plugin                  |
+| `npm run package:codex:mdm` | Build the Codex enterprise MDM archive (`packages/codex/release/cribl-codex-policy-X.Y.Z.tar.gz` + `.sha256`) |
 
 To run Claude Code's hook-wiring test suite:
 

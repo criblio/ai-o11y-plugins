@@ -56,9 +56,30 @@ node "${PLUGIN_ROOT}/dist/cribl-codex-policy.mjs" doctor
 1. In **AI Observability → Policy** (`/policy`), configure rules and publish version `1` (writes Search Macro `ai_o11y_policy` in `default_search`).
 2. Create a dedicated Cribl API Credential with only `org_user` + workspace `ws_user` (zero product roles), and grant `MacroRead` on `ai_o11y_policy` from **Deploy & access**.
 
-### 2. Distribute managed plugin, config, and `requirements.toml`
+### 2. Download or build the MDM release archive
 
-Deploy the plugin directory to a root-owned managed path (for example `/etc/codex/managed-hooks/cribl-ai-o11y-policy` on macOS/Linux or `C:\ProgramData\OpenAI\Codex\managed-hooks\cribl-ai-o11y-policy` on Windows), place the client secret in a `0600` file (or pass `CRIBL_CLIENT_SECRET` via MDM environment), and write `/etc/codex/cribl-policy.json` (`%ProgramData%\OpenAI\Codex\cribl-policy.json` on Windows):
+Enterprise MDM admins (Jamf, Kandji, Intune, Fleet) do not install via `codex plugin add` because `allow_managed_hooks_only = true` disables user and plugin hooks. Instead, download the versioned `cribl-codex-policy-X.Y.Z.tar.gz` archive and `.sha256` checksum from [GitHub Releases](https://github.com/criblio/ai-o11y-plugins/releases) — or build them locally from this repo:
+
+```sh
+npm run package:codex:mdm # (or `npm run package:mdm` inside packages/codex)
+```
+
+This writes `packages/codex/release/cribl-codex-policy-<version>.tar.gz` and `.sha256` containing four self-contained files:
+
+- `cribl-codex-policy.mjs` — bundled single-file hook CLI (`Node.js 20+`, zero external dependencies)
+- `requirements.toml.example` — managed hooks & lockdown template
+- `cribl-policy.json.example` — managed config template (`managed_only: true`, `cribl_client_secret_file`)
+- `README.md` — deployment and troubleshooting documentation
+
+Verify the archive checksum before deploying:
+
+```sh
+shasum -a 256 -c cribl-codex-policy-<version>.tar.gz.sha256
+```
+
+### 3. Distribute managed CLI, config, and `requirements.toml`
+
+Deploy `cribl-codex-policy.mjs` (`0755`, root-owned) to `/etc/codex/hooks/cribl-codex-policy.mjs` on macOS/Linux (or `C:\ProgramData\OpenAI\Codex\hooks\cribl-codex-policy.mjs` on Windows), place the client secret in `/etc/codex/cribl-policy.secret` (`0600`), and write `/etc/codex/cribl-policy.json` (`%ProgramData%\OpenAI\Codex\cribl-policy.json` on Windows):
 
 ```json
 {
@@ -70,28 +91,52 @@ Deploy the plugin directory to a root-owned managed path (for example `/etc/code
 }
 ```
 
-Lock down Codex hooks in managed `requirements.toml`:
+Lock down Codex hooks in managed `requirements.toml` (also shipped as [`examples/requirements.toml.example`](./examples/requirements.toml.example)):
 
 ```toml
 allow_managed_hooks_only = true
 
 [features]
 hooks = true
-# Optional hardening: disable unified_exec if policy requires classic shell tool mediation
-# unified_exec = false
-
-# Optional hardening: restrict hosted web search modes
-# allowed_web_search_modes = ["disabled"]
 
 [hooks]
-managed_dir = "/etc/codex/managed-hooks"
-windows_managed_dir = "C:\\ProgramData\\OpenAI\\Codex\\managed-hooks"
+managed_dir = "/etc/codex/hooks"
+windows_managed_dir = "C:\\ProgramData\\OpenAI\\Codex\\hooks"
+
+[[hooks.SessionStart]]
+type = "command"
+command = "node /etc/codex/hooks/cribl-codex-policy.mjs hook"
+timeout = 10
+
+[[hooks.UserPromptSubmit]]
+type = "command"
+command = "node /etc/codex/hooks/cribl-codex-policy.mjs hook"
+timeout = 10
 onFailure = "block"
+
+[[hooks.PreToolUse]]
+matcher = "*"
+type = "command"
+command = "node /etc/codex/hooks/cribl-codex-policy.mjs hook"
+timeout = 10
+onFailure = "block"
+
+[[hooks.PostToolUse]]
+matcher = "*"
+type = "command"
+command = "node /etc/codex/hooks/cribl-codex-policy.mjs hook"
+timeout = 10
+onFailure = "block"
+
+[[hooks.SessionEnd]]
+type = "command"
+command = "node /etc/codex/hooks/cribl-codex-policy.mjs hook"
+timeout = 3
 ```
 
 When `"managed_only": true` is set in the managed config file, all user config files (`$PLUGIN_DATA/config.json`, `$CODEX_HOME/cribl-policy.json`) and user environment overrides are ignored.
 
-### 3. Offline / MDM File-Based Mode (`policy_file`)
+### 4. Offline / MDM File-Based Mode (`policy_file`)
 
 For air-gapped or MDM file-distributed endpoints:
 

@@ -33,13 +33,13 @@
     "cribl_auth_url": {
       "type": "string",
       "title": "Cribl token URL (optional)",
-      "description": "Optional. OAuth token endpoint the client credentials are exchanged at. Defaults to https://login.cribl.cloud/oauth/token (staging uses https://login.cribl-staging.cloud/oauth/token).",
+      "description": "Optional. OAuth token endpoint the client credentials are exchanged at. Defaults to https://login.cribl.cloud/oauth/token.",
       "default": "https://login.cribl.cloud/oauth/token"
     },
     "cribl_auth_audience": {
       "type": "string",
       "title": "Cribl token audience (optional)",
-      "description": "Optional. Audience sent with the token request. Defaults to https://api.cribl.cloud (staging uses https://api.cribl-staging.cloud).",
+      "description": "Optional. Audience sent with the token request. Defaults to https://api.cribl.cloud.",
       "default": "https://api.cribl.cloud"
     },
     "policy_file": {

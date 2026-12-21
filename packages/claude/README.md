@@ -93,7 +93,7 @@ Deploy the following in your organization's managed `settings.json` (via MDM, en
 }
 ```
 
-- **Staging Cribl Cloud tenants:** also set `"cribl_auth_url": "https://login.cribl-staging.cloud/oauth/token"` and `"cribl_auth_audience": "https://api.cribl-staging.cloud"`.
+- **Custom / non-default OAuth endpoints:** override `cribl_auth_url` and `cribl_auth_audience` only when your Cribl environment uses a non-default OAuth authority.
 - **OTLP destination:** leave `otlp_endpoint` unset in Cribl Cloud so the plugin learns `otlp_logs_url` automatically from the Search Macro envelope. Set `otlp_endpoint` only when routing through a custom collector or on-prem ingress.
 - **`allowManagedModsOnly`:** prevents developers from installing unapproved local mods alongside managed plugins.
 - **`disableAllHooks`:** do not rely on user-level hook toggles; keep managed policy settings locked so enforcement hooks cannot be bypassed.
@@ -136,7 +136,7 @@ Claude Code asks for these values when you enable the plugin. The client secret 
 | `cribl_client_id`     | Yes, unless `policy_file` is set | none                                    | Client ID of the least-privilege API credential granted `MacroRead` on `ai_o11y_policy` (`org_user` + workspace `ws_user`, zero product roles).                                |
 | `cribl_client_secret` | Yes, unless `policy_file` is set | none                                    | Client secret for that credential.                                                                                                                                             |
 | `cribl_auth_url`      | No                               | `https://login.cribl.cloud/oauth/token` | Where the client credentials are exchanged for a bearer token.                                                                                                                 |
-| `cribl_auth_audience` | No                               | `https://api.cribl.cloud`               | Audience for the token request. Staging uses `https://api.cribl-staging.cloud`.                                                                                                |
+| `cribl_auth_audience` | No                               | `https://api.cribl.cloud`               | Audience for the token request. Override only when targeting a custom OAuth authority.                                                                                         |
 | `policy_file`         | No                               | none                                    | A policy file exported from AI Observability. When set, it replaces the Cribl API as the policy source.                                                                        |
 | `otlp_endpoint`       | No                               | none                                    | Optional override for the OTLP/HTTP logs URL. When unset, the plugin uses the URL published in the Search Macro envelope and remembers it with the queued reports.             |
 
