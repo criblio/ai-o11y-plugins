@@ -24,7 +24,7 @@ ai-o11y-plugins/
 For single-user or pilot installs on Claude Code `2.1.275` or later:
 
 ```sh
-/plugin install cribl-ai-o11y-policy --marketplace seyi-cribl/ai-o11y-plugins
+/plugin install cribl-ai-o11y-policy --marketplace criblio/ai-o11y-plugins
 ```
 
 For organization-wide managed enforcement (recommended), pin the marketplace `ref` to a `claude-vX.Y.Z` release tag in managed `settings.json`. See [`packages/claude/README.md`](./packages/claude/README.md) for full managed settings, least-privilege `MacroRead` setup, and offline `policy_file` mode.
@@ -34,7 +34,7 @@ For organization-wide managed enforcement (recommended), pin the marketplace `re
 Register the Codex marketplace (sparse checkout keeps installs minimal) and add the plugin:
 
 ```sh
-codex plugin marketplace add seyi-cribl/ai-o11y-plugins --sparse .agents/plugins --sparse packages/codex
+codex plugin marketplace add criblio/ai-o11y-plugins --sparse .agents/plugins --sparse packages/codex
 codex plugin add cribl-ai-o11y-policy@ai-o11y-plugins
 ```
 
@@ -45,7 +45,7 @@ Then run `configure` and `doctor` (or follow the bundled `setup` skill) and appr
 Claude Code and Codex plugins are versioned and tagged independently so organizations can pin and roll out each client on its own cadence:
 
 - **Claude Code:** `claude-vX.Y.Z` (current: `claude-v0.1.1`)
-- **OpenAI Codex:** `codex-vX.Y.Z` (current: `codex-v0.1.0`)
+- **OpenAI Codex:** `codex-vX.Y.Z` (current: `codex-v0.1.1`)
 
 ## Development
 

@@ -40,7 +40,7 @@ Each decision is sent to your OTLP collector as a log record. Records never incl
 For single-user or pilot testing on Claude Code 2.1.275 or later, install from the marketplace hosting this plugin:
 
 ```sh
-/plugin install cribl-ai-o11y-policy --marketplace seyi-cribl/ai-o11y-plugins
+/plugin install cribl-ai-o11y-policy --marketplace criblio/ai-o11y-plugins
 ```
 
 For organization-wide enforcement, deploy the plugin through Claude Code **managed settings** below.
@@ -62,12 +62,11 @@ Deploy the following in your organization's managed `settings.json` (via MDM, en
 
 ```json
 {
-  "allowManagedModsOnly": true,
   "extraKnownMarketplaces": {
     "ai-o11y-plugins": {
       "source": {
         "source": "github",
-        "repo": "seyi-cribl/ai-o11y-plugins",
+        "repo": "criblio/ai-o11y-plugins",
         "ref": "claude-v0.1.1"
       }
     }
@@ -77,11 +76,18 @@ Deploy the following in your organization's managed `settings.json` (via MDM, en
   },
   "prependPlugins": ["sec-default@builtin", "cribl-ai-o11y-policy@ai-o11y-plugins"],
   "pluginConfigs": {
+    "cc-plugin-sec-default@builtin": {
+      "options": {
+        "allowManagedModsOnly": true
+      }
+    },
     "cribl-ai-o11y-policy@ai-o11y-plugins": {
-      "cribl_api_url": "https://<workspace>-<org>.cribl.cloud/api/v1",
-      "cribl_policy_macro": "ai_o11y_policy",
-      "cribl_client_id": "<CLIENT_ID>",
-      "cribl_client_secret": "<CLIENT_SECRET>"
+      "options": {
+        "cribl_api_url": "https://<workspace>-<org>.cribl.cloud/api/v1",
+        "cribl_policy_macro": "ai_o11y_policy",
+        "cribl_client_id": "<CLIENT_ID>",
+        "cribl_client_secret": "<CLIENT_SECRET>"
+      }
     }
   }
 }

@@ -27,7 +27,7 @@ Each rule in the org policy sets an action (`off`, `detect`, `redact`, or `block
 1. Register the marketplace and add the plugin in Codex:
 
 ```sh
-codex plugin marketplace add seyi-cribl/ai-o11y-plugins --sparse .agents/plugins --sparse packages/codex
+codex plugin marketplace add criblio/ai-o11y-plugins --sparse .agents/plugins --sparse packages/codex
 codex plugin add cribl-ai-o11y-policy@ai-o11y-plugins
 ```
 
