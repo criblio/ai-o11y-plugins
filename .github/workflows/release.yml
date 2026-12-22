@@ -1,0 +1,104 @@
+name: Release Plugin
+
+on:
+  push:
+    tags:
+      - 'claude-v*'
+      - 'codex-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to publish (e.g. codex-v0.1.2 or claude-v0.1.2)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Resolve tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if [[ "$TAG" == codex-v* ]]; then
+            CLIENT="codex"
+            VERSION="${TAG#codex-v}"
+          elif [[ "$TAG" == claude-v* ]]; then
+            CLIENT="claude"
+            VERSION="${TAG#claude-v}"
+          else
+            echo "::error::Tag must start with 'claude-v' or 'codex-v' (got: $TAG)"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "client=$CLIENT" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.meta.outputs.tag }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify committed bundles and version match tag
+        env:
+          CLIENT: ${{ steps.meta.outputs.client }}
+          EXPECTED_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          npm run check:bundle
+          PKG_VERSION="$(node -p "require('./packages/${CLIENT}/package.json').version")"
+          if [[ "$PKG_VERSION" != "$EXPECTED_VERSION" ]]; then
+            echo "::error::packages/${CLIENT}/package.json version ($PKG_VERSION) does not match tag version ($EXPECTED_VERSION)"
+            exit 1
+          fi
+
+      - name: Run full test suite
+        run: npm test
+
+      - name: Package Codex MDM archive
+        if: steps.meta.outputs.client == 'codex'
+        run: npm run package:codex:mdm
+
+      - name: Create or update GitHub Release (Codex)
+        if: steps.meta.outputs.client == 'codex'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          TARBALL="packages/codex/release/cribl-codex-policy-${VERSION}.tar.gz"
+          CHECKSUM="${TARBALL}.sha256"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$TARBALL" "$CHECKSUM" --clobber
+          else
+            gh release create "$TAG" "$TARBALL" "$CHECKSUM" \
+              --title "OpenAI Codex Policy Plugin v${VERSION}" \
+              --generate-notes
+          fi
+
+      - name: Create GitHub Release (Claude Code)
+        if: steps.meta.outputs.client == 'claude'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "Claude Code Policy Plugin v${VERSION}" \
+              --generate-notes
+          fi

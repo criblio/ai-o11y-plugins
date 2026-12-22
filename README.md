@@ -47,6 +47,8 @@ Claude Code and Codex plugins are versioned and tagged independently so organiza
 - **Claude Code:** `claude-vX.Y.Z` (current: `claude-v0.1.2`)
 - **OpenAI Codex:** `codex-vX.Y.Z` (current: `codex-v0.1.2`)
 
+Pushing a `claude-vX.Y.Z` or `codex-vX.Y.Z` tag triggers [`.github/workflows/release.yml`](./.github/workflows/release.yml), which verifies bundle freshness, version parity, and `npm test`, then publishes the GitHub Release (attaching `cribl-codex-policy-X.Y.Z.tar.gz` and `.sha256` for Codex MDM deployments). You can also trigger it manually via **Actions → Release Plugin → Run workflow** for an existing tag.
+
 ## Development
 
 Requires **Node.js 20+**.
