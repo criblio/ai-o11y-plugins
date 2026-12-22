@@ -47,7 +47,7 @@ printf '%s' "$CRIBL_CLIENT_SECRET" | node "${PLUGIN_ROOT}/dist/cribl-codex-polic
 node "${PLUGIN_ROOT}/dist/cribl-codex-policy.mjs" doctor
 ```
 
-4. In Codex, run `/hooks` to review and trust the `cribl-ai-o11y-policy` hooks.
+4. Open Codex, run `/hooks`, and approve `cribl-ai-o11y-policy` (Codex skips newly installed plugin hooks until approved).
 
 ## Enterprise Managed Deployment (`requirements.toml`)
 
