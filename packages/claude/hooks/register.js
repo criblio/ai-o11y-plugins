@@ -34,7 +34,7 @@ import {
 } from './identity.js';
 
 export const CLIENT = 'claude_code';
-export const MOD_VERSION = '0.1.1';
+export const MOD_VERSION = '0.1.2';
 export const NOT_LOADED = "Cribl policy hasn't loaded, so this was blocked.";
 export const FLUSH_INTERVAL_MS = 5000;
 /** The longest the first prompt or tool call waits for the session's first policy load. */
@@ -271,7 +271,7 @@ async function recordHeartbeat($) {
       identity: session.identity,
       sessionId: session.id,
       claudeCodeVersion: session.claudeCodeVersion,
-      modVersion: MOD_VERSION,
+      pluginVersion: MOD_VERSION,
     }),
   );
   lastHeartbeat = { sent: true, policyVersion, policySource };

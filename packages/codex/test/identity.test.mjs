@@ -8,6 +8,7 @@ import {
   decodeJwtPayload,
   identityFromAuthJson,
   parseSemver,
+  resolveCodexClient,
   resolveCodexVersion,
   resolveIdentity,
   sessionMetaFromTranscript,
@@ -158,4 +159,35 @@ test('resolveCodexVersion prefers transcript cli_version and caches codex --vers
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('resolveCodexClient detects codex_desktop from Codex Desktop originator vs codex for CLI', () => {
+  const desktopMeta = sessionMetaFromTranscript(
+    JSON.stringify({
+      type: 'session_meta',
+      payload: { originator: 'Codex Desktop', cli_version: '0.178.0' },
+    }),
+  );
+  assert.equal(desktopMeta.originator, 'Codex Desktop');
+  assert.equal(resolveCodexClient({ transcriptMeta: desktopMeta }), 'codex_desktop');
+
+  // Case-insensitive prefix match on transcriptMeta.originator
+  assert.equal(resolveCodexClient({ transcriptMeta: { originator: 'codex desktop/1.2.3' } }), 'codex_desktop');
+
+  // Fallback to event.originator when transcriptMeta has no originator
+  assert.equal(resolveCodexClient({ event: { originator: 'Codex Desktop' }, transcriptMeta: {} }), 'codex_desktop');
+  assert.equal(resolveCodexClient({ event: { originator: 'CODEX DESKTOP app' } }), 'codex_desktop');
+
+  // CLI and missing originators resolve to 'codex'
+  const cliMeta = sessionMetaFromTranscript(
+    JSON.stringify({
+      type: 'session_meta',
+      payload: { originator: 'codex_cli_rs', cli_version: '0.178.0' },
+    }),
+  );
+  assert.equal(cliMeta.originator, 'codex_cli_rs');
+  assert.equal(resolveCodexClient({ transcriptMeta: cliMeta }), 'codex');
+  assert.equal(resolveCodexClient({ event: { originator: 'codex_cli_rs' } }), 'codex');
+  assert.equal(resolveCodexClient({}), 'codex');
+  assert.equal(resolveCodexClient(), 'codex');
 });

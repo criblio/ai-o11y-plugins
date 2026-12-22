@@ -4,9 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { decodeQueueFile } from '../../policy-core/src/index.js';
-import { policyCachePath, writePolicyCache } from '../src/cache.js';
+import { policyCachePath, readPolicyCache, writePolicyCache } from '../src/cache.js';
 import { runHookCommand } from '../src/cli.js';
-import { NOT_LOADED } from '../src/constants.js';
+import { MAX_DIRECT_POST_TOOL_REDACT_CHARS, MOD_VERSION, NOT_LOADED } from '../src/constants.js';
 import { countPendingQueueRecords, createFsQueueIo, listQueueFilesSync } from '../src/fsQueueIo.js';
 import { handleHookEvent } from '../src/handlers.js';
 import { acquireWorkerLock, WORKER_LOCK_FILE } from '../src/worker.js';
@@ -315,7 +315,7 @@ test('PreToolUse handles detect, block, valid Bash redact updatedInput, and inva
   }
 });
 
-test('PostToolUse ALWAYS fails closed with decision:"block" on redact/block (NEVER continue:false)', async () => {
+test('PostToolUse discriminates direct string redact (<= 64 KB) vs oversized, Code Mode, and non-string fail-closed', async () => {
   const root = makeTempDir();
   try {
     const env = envFor(root);
@@ -349,30 +349,84 @@ test('PostToolUse ALWAYS fails closed with decision:"block" on redact/block (NEV
     writePolicyCache(stateDir, { policy, policy_source: 'endpoint', fetched_at: 1000 });
     const opts = { env, homeDir: root, now: () => 2000, spawnWorker: () => {} };
 
-    // detect
+    // 1. detect => allow
     const detectRes = await handleHookEvent(
       { hook_event_name: 'PostToolUse', session_id: 's-post', tool_name: 'Read', tool_response: 'see NOTE-7' },
       opts,
     );
     assert.equal(detectRes.stdout, '');
 
-    // redact => decision: "block", NEVER continue: false, action: redaction_failed + detect
-    const redactRes = await handleHookEvent(
+    // 2. Direct-mode string redact (<= 64 KB) => continue: false + redacted reason + action: redact
+    const directRedactRes = await handleHookEvent(
       {
         hook_event_name: 'PostToolUse',
         session_id: 's-post',
         tool_name: 'Read',
-        tool_response: { body: 'NOTE-8 ssn 123-45-6789' },
+        tool_response: 'NOTE-8 ssn 123-45-6789 done',
       },
       opts,
     );
-    const redactJson = JSON.parse(redactRes.stdout);
-    assert.equal(redactJson.decision, 'block');
-    assert.equal('continue' in redactJson, false, 'PostToolUse must NEVER emit continue: false');
-    assert.match(redactJson.reason, /Cribl policy version 3 blocked this tool result:.*redact_ssn/);
-    assert.equal(redactRes.stdout.includes('123-45-6789'), false);
+    assert.deepEqual(JSON.parse(directRedactRes.stdout), {
+      continue: false,
+      reason: 'NOTE-8 ssn [redacted:redact_ssn] done',
+    });
+    assert.equal(directRedactRes.stdout.includes('123-45-6789'), false);
 
-    // block => decision: "block", NEVER continue: false
+    // 3. Direct-mode oversized string (> 64 KB) redact => fail-closed decision: "block" + action: redaction_failed
+    const oversizedPayload = `${'x'.repeat(MAX_DIRECT_POST_TOOL_REDACT_CHARS + 10)} 123-45-6789`;
+    const oversizedRes = await handleHookEvent(
+      {
+        hook_event_name: 'PostToolUse',
+        session_id: 's-post',
+        tool_name: 'Read',
+        tool_response: oversizedPayload,
+      },
+      opts,
+    );
+    const oversizedJson = JSON.parse(oversizedRes.stdout);
+    assert.equal(oversizedJson.decision, 'block');
+    assert.equal(
+      'continue' in oversizedJson,
+      false,
+      'oversized PostToolUse must fail closed, not emit continue: false',
+    );
+    assert.match(oversizedJson.reason, /Cribl policy version 3 blocked this tool result:.*redact_ssn/);
+    assert.equal(oversizedRes.stdout.includes('123-45-6789'), false);
+
+    // 4. Code Mode (parent_tool_use_id != null) string redact => fail-closed decision: "block", NEVER continue: false
+    const codeModeRes = await handleHookEvent(
+      {
+        hook_event_name: 'PostToolUse',
+        session_id: 's-post',
+        parent_tool_use_id: 'call_parent_1',
+        tool_name: 'Read',
+        tool_response: 'ssn 123-45-6789',
+      },
+      opts,
+    );
+    const codeModeJson = JSON.parse(codeModeRes.stdout);
+    assert.equal(codeModeJson.decision, 'block');
+    assert.equal('continue' in codeModeJson, false, 'Code Mode PostToolUse must NEVER emit continue: false');
+    assert.match(codeModeJson.reason, /Cribl policy version 3 blocked this tool result:.*redact_ssn/);
+    assert.equal(codeModeRes.stdout.includes('123-45-6789'), false);
+
+    // 5. Non-string tool_response redact => fail-closed decision: "block", NEVER continue: false
+    const nonStringRes = await handleHookEvent(
+      {
+        hook_event_name: 'PostToolUse',
+        session_id: 's-post',
+        tool_name: 'Read',
+        tool_response: { body: 'NOTE-9 ssn 123-45-6789' },
+      },
+      opts,
+    );
+    const nonStringJson = JSON.parse(nonStringRes.stdout);
+    assert.equal(nonStringJson.decision, 'block');
+    assert.equal('continue' in nonStringJson, false, 'Non-string PostToolUse must NEVER emit continue: false');
+    assert.match(nonStringJson.reason, /Cribl policy version 3 blocked this tool result:.*redact_ssn/);
+    assert.equal(nonStringRes.stdout.includes('123-45-6789'), false);
+
+    // 6. Hard block => decision: "block", NEVER continue: false
     const blockRes = await handleHookEvent(
       {
         hook_event_name: 'PostToolUse',
@@ -392,6 +446,10 @@ test('PostToolUse ALWAYS fails closed with decision:"block" on redact/block (NEV
       records.map((r) => [r.attributes.rule_id, r.attributes.action, r.attributes.surface, r.attributes['tool.name']]),
       [
         ['detect_note', 'detect', 'tool_output', 'Read'],
+        ['detect_note', 'detect', 'tool_output', 'Read'],
+        ['redact_ssn', 'redact', 'tool_output', 'Read'],
+        ['redact_ssn', 'redaction_failed', 'tool_output', 'Read'],
+        ['redact_ssn', 'redaction_failed', 'tool_output', 'Read'],
         ['detect_note', 'detect', 'tool_output', 'Read'],
         ['redact_ssn', 'redaction_failed', 'tool_output', 'Read'],
         ['block_token', 'block', 'tool_output', 'Bash'],
@@ -483,8 +541,86 @@ test('SessionStart cold start fetches policy (no token cache on disk), warm star
     assert.equal(records[0].body, 'cribl.policy.heartbeat');
     assert.equal(records[0].attributes.client, 'codex');
     assert.equal(records[0].attributes['client.version'], '0.178.0');
+    assert.equal(records[0].attributes['plugin.version'], MOD_VERSION);
+    assert.equal('mod.version' in records[0].attributes, false);
     assert.equal(records[0].attributes.policy_version, 7);
     assert.equal(records[0].attributes.policy_source, 'file');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Codex Desktop originator sets client: codex_desktop on heartbeats, cache.last_heartbeat, and violations across hooks', async () => {
+  const root = makeTempDir();
+  try {
+    const env = envFor(root);
+    const stateDir = env.CRIBL_POLICY_STATE_DIR;
+    const transcriptPath = path.join(root, 'desktop-rollout.jsonl');
+    writeFileSync(
+      transcriptPath,
+      `${JSON.stringify({
+        type: 'session_meta',
+        payload: { originator: 'Codex Desktop', cli_version: '0.180.0' },
+      })}\n`,
+    );
+
+    const policy = samplePolicy([
+      {
+        rule_id: 'detect_secret',
+        description: 'Secret',
+        pattern: 'SECRET-\\d+',
+        flags: '',
+        context_keywords: [],
+        actions: { prompt: 'detect', tool_input: 'detect', tool_output: 'detect' },
+      },
+    ]);
+    writePolicyCache(stateDir, { policy, policy_source: 'endpoint', fetched_at: 1000 });
+    const opts = { env, homeDir: root, now: () => 2000, spawnWorker: () => {} };
+
+    await handleHookEvent(
+      { hook_event_name: 'SessionStart', session_id: 's-desk', transcript_path: transcriptPath },
+      opts,
+    );
+    await handleHookEvent(
+      {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 's-desk',
+        transcript_path: transcriptPath,
+        prompt: 'SECRET-1',
+      },
+      opts,
+    );
+    await handleHookEvent(
+      {
+        hook_event_name: 'PreToolUse',
+        session_id: 's-desk',
+        transcript_path: transcriptPath,
+        tool_name: 'Bash',
+        tool_input: { command: 'echo SECRET-2' },
+      },
+      opts,
+    );
+    await handleHookEvent(
+      {
+        hook_event_name: 'PostToolUse',
+        session_id: 's-desk',
+        transcript_path: transcriptPath,
+        tool_name: 'Bash',
+        tool_response: 'SECRET-3',
+      },
+      opts,
+    );
+
+    const { cache } = readPolicyCache(stateDir);
+    assert.equal(cache.last_heartbeat.client, 'codex_desktop');
+
+    const records = readQueuedRecords(stateDir);
+    assert.equal(records.length, 4);
+    for (const record of records) {
+      assert.equal(record.attributes.client, 'codex_desktop');
+    }
+    assert.equal(records[0].body, 'cribl.policy.heartbeat');
+    assert.equal(records[0].attributes['plugin.version'], MOD_VERSION);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

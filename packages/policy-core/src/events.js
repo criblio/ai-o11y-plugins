@@ -33,11 +33,12 @@ export function violationRecord(fields) {
  * `claudeCodeVersion` (`claude_code.version`) for backwards compatibility.
  */
 export function heartbeatRecord(fields) {
+  const pluginVersion = fields.pluginVersion ?? fields.modVersion;
   const attributes = {
     policy_version: fields.policyVersion ?? 'none',
     client: resolveClient(fields.client),
     ...identityAttributes(fields.identity, fields.sessionId),
-    'mod.version': fields.modVersion,
+    'plugin.version': pluginVersion,
     policy_source: fields.policyVersion == null ? 'none' : fields.policySource,
   };
   if (fields.claudeCodeVersion) attributes['claude_code.version'] = fields.claudeCodeVersion;
@@ -63,14 +64,14 @@ export function logsUrl(endpoint) {
   return `${base}/v1/logs`;
 }
 
-export function toOtlpLogs(records, modVersion) {
+export function toOtlpLogs(records, pluginVersion) {
   return {
     resourceLogs: [
       {
         resource: { attributes: [{ key: 'service.name', value: { stringValue: SERVICE_NAME } }] },
         scopeLogs: [
           {
-            scope: { name: SCOPE_NAME, version: modVersion },
+            scope: { name: SCOPE_NAME, version: pluginVersion },
             logRecords: records.map(encodeRecord),
           },
         ],

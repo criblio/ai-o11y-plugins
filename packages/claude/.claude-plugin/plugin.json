@@ -1,7 +1,7 @@
 {
   "name": "cribl-ai-o11y-policy",
   "displayName": "Cribl AI Observability policy",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "UNLICENSED",
   "description": "Enforces the Cribl AI Observability policy on prompts, tool inputs, and tool results, and reports each decision over OTLP.",
   "author": {

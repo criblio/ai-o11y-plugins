@@ -67,7 +67,7 @@ Deploy the following in your organization's managed `settings.json` (via MDM, en
       "source": {
         "source": "github",
         "repo": "criblio/ai-o11y-plugins",
-        "ref": "claude-v0.1.1"
+        "ref": "claude-v0.1.2"
       }
     }
   },
@@ -215,7 +215,7 @@ Reports are OTLP/HTTP JSON log records. `service.name` and the scope name are bo
 - `client`
 - `user.email`, `user.id`, `session.id`
 - `claude_code.version`
-- `mod.version`
+- `plugin.version`
 
 ### Delivery
 

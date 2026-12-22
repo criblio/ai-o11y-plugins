@@ -101,7 +101,7 @@ test('a prompt violation has no tool.name, and unknown identity is left out', ()
   ]);
 });
 
-test('a Claude Code heartbeat reports loaded version, none, and claude_code.version', () => {
+test('a Claude Code heartbeat reports loaded version, none, plugin.version, and claude_code.version', () => {
   const loaded = heartbeatRecord({
     timeMs: 1,
     policyVersion: 7,
@@ -110,7 +110,7 @@ test('a Claude Code heartbeat reports loaded version, none, and claude_code.vers
     identity: IDENTITY,
     sessionId: 's',
     claudeCodeVersion: '2.1.330',
-    modVersion: '0.1.1',
+    pluginVersion: '0.1.2',
   });
   assert.equal(loaded.body, HEARTBEAT_BODY);
   assert.deepEqual(loaded.attributes, {
@@ -119,7 +119,7 @@ test('a Claude Code heartbeat reports loaded version, none, and claude_code.vers
     'user.email': 'dev@example.com',
     'user.id': 'device-1',
     'session.id': 's',
-    'mod.version': '0.1.1',
+    'plugin.version': '0.1.2',
     policy_source: 'file',
     'claude_code.version': '2.1.330',
   });
@@ -130,15 +130,17 @@ test('a Claude Code heartbeat reports loaded version, none, and claude_code.vers
     policySource: 'endpoint',
     client: 'claude_code',
     identity: {},
-    modVersion: '0.1.1',
+    modVersion: '0.1.2',
   });
   assert.equal(none.attributes.policy_version, 'none');
   assert.equal(none.attributes.policy_source, 'none');
+  assert.equal(none.attributes['plugin.version'], '0.1.2');
+  assert.equal('mod.version' in none.attributes, false);
   assert.equal('claude_code.version' in none.attributes, false);
   assert.equal('client.version' in none.attributes, false);
 });
 
-test('a Codex heartbeat emits client: codex and client.version without claude_code.version', () => {
+test('a Codex heartbeat emits client: codex, plugin.version, and client.version without claude_code.version', () => {
   const codex = heartbeatRecord({
     timeMs: 2,
     policyVersion: 4,
@@ -147,7 +149,7 @@ test('a Codex heartbeat emits client: codex and client.version without claude_co
     identity: IDENTITY,
     sessionId: 'codex-s',
     clientVersion: '0.42.0',
-    modVersion: '0.1.0',
+    pluginVersion: '0.1.2',
   });
   assert.deepEqual(codex.attributes, {
     policy_version: 4,
@@ -155,13 +157,13 @@ test('a Codex heartbeat emits client: codex and client.version without claude_co
     'user.email': 'dev@example.com',
     'user.id': 'device-1',
     'session.id': 'codex-s',
-    'mod.version': '0.1.0',
+    'plugin.version': '0.1.2',
     policy_source: 'endpoint',
     'client.version': '0.42.0',
   });
 });
 
-test('heartbeatRecord can emit both client.version and claude_code.version when both are supplied', () => {
+test('heartbeatRecord prefers pluginVersion over legacy modVersion and emits both version fields when supplied', () => {
   const both = heartbeatRecord({
     timeMs: 3,
     policyVersion: 1,
@@ -170,8 +172,10 @@ test('heartbeatRecord can emit both client.version and claude_code.version when 
     identity: {},
     claudeCodeVersion: '2.1.330',
     clientVersion: '2.1.330',
+    pluginVersion: '0.1.2',
     modVersion: '0.1.1',
   });
+  assert.equal(both.attributes['plugin.version'], '0.1.2');
   assert.equal(both.attributes['claude_code.version'], '2.1.330');
   assert.equal(both.attributes['client.version'], '2.1.330');
 });

@@ -2,9 +2,16 @@ import path from 'node:path';
 import { evaluate, fetchPolicy, heartbeatRecord, violationRecord } from '../../policy-core/src/index.js';
 import { applyFetchOutcome, isCacheStale, needsWorkerRefresh, readPolicyCache, writePolicyCache } from './cache.js';
 import { ensureStateDir, loadConfig } from './config.js';
-import { CLIENT, INITIAL_LOAD_TIMEOUT_MS, MOD_VERSION, NOT_LOADED, SESSION_END_FLUSH_TIMEOUT_MS } from './constants.js';
+import {
+  CLIENT,
+  INITIAL_LOAD_TIMEOUT_MS,
+  MAX_DIRECT_POST_TOOL_REDACT_CHARS,
+  MOD_VERSION,
+  NOT_LOADED,
+  SESSION_END_FLUSH_TIMEOUT_MS,
+} from './constants.js';
 import { appendRecordsToQueue, createSourceIo, hasPendingQueueRecords } from './fsQueueIo.js';
-import { resolveCodexVersion, resolveIdentity } from './identity.js';
+import { resolveCodexClient, resolveCodexVersion, resolveIdentity } from './identity.js';
 import { acquireWorkerLock, drainQueueFiles, spawnDetachedWorker } from './worker.js';
 
 export const BLOCKING_HOOK_EVENTS = new Set(['UserPromptSubmit', 'PreToolUse', 'PostToolUse']);
@@ -44,7 +51,15 @@ function formatMatchedRules(policy, ruleIds) {
     .join(', ');
 }
 
-function buildViolations(violations, { timeMs, surface, policyVersion, identity, sessionId, toolName }) {
+function formatBlockReason(policy, violations) {
+  const matchedIds = violations
+    .filter((v) => v.action === 'redact' || v.action === 'redaction_failed' || v.action === 'block')
+    .map((v) => v.rule_id);
+  const ids = matchedIds.length > 0 ? matchedIds : violations.map((v) => v.rule_id);
+  return `Cribl policy version ${policy.version} blocked this tool result: it matched ${formatMatchedRules(policy, ids)} and the match could not be redacted.`;
+}
+
+function buildViolations(violations, { timeMs, surface, policyVersion, client, identity, sessionId, toolName }) {
   return violations.map((violation) =>
     violationRecord({
       timeMs,
@@ -52,7 +67,7 @@ function buildViolations(violations, { timeMs, surface, policyVersion, identity,
       action: violation.action,
       surface,
       policyVersion,
-      client: CLIENT,
+      client: client || CLIENT,
       identity,
       sessionId,
       toolName,
@@ -79,7 +94,9 @@ function maybeSpawnWorker(spawnFn, options) {
  * - Fail closed with `NOT_LOADED` and zero violation events when no policy is loaded.
  * - `UserPromptSubmit` `redact` fails closed (`decision: "block"`) with `action: "redaction_failed"`.
  * - `PreToolUse` `redact` validates rewritten shape and returns `updatedInput`, or fails closed with `deny`.
- * - `PostToolUse` `redact` ALWAYS fails closed with `decision: "block"` (NEVER `continue: false`!).
+ * - `PostToolUse` `redact` redacts direct-mode string responses (<= 64 KB) via `continue: false`,
+ *   and fails closed with `decision: "block"` for oversized, Code Mode (`parent_tool_use_id != null`),
+ *   or non-string responses.
  */
 export async function handleHookEvent(event, options = {}) {
   if (!isPlainObject(event)) {
@@ -106,6 +123,7 @@ export async function handleHookEvent(event, options = {}) {
   switch (hookEventName) {
     case 'SessionStart':
       return handleSessionStart({
+        event,
         config,
         stateDir,
         queueDir,
@@ -180,6 +198,7 @@ export async function handleHookEvent(event, options = {}) {
 }
 
 async function handleSessionStart({
+  event,
   config,
   stateDir,
   queueDir,
@@ -195,6 +214,7 @@ async function handleSessionStart({
   spawnOpts,
 }) {
   const { identity, transcriptMeta } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+  const client = resolveCodexClient({ event, transcriptMeta });
   const clientVersion = resolveCodexVersion({ transcriptMeta, stateDir, execCodexVersion, nowMs });
 
   let { cache, compiledPolicy } = readPolicyCache(stateDir);
@@ -224,6 +244,7 @@ async function handleSessionStart({
       policy_version: policyVersion,
       policy_source: policySource,
       session_id: sessionId ?? null,
+      client,
     },
   });
 
@@ -231,11 +252,11 @@ async function handleSessionStart({
     timeMs: nowMs,
     policyVersion,
     policySource,
-    client: CLIENT,
+    client,
     identity,
     sessionId,
     clientVersion,
-    modVersion: MOD_VERSION,
+    pluginVersion: MOD_VERSION,
   });
 
   appendRecordsToQueue(queueDir, {
@@ -278,11 +299,13 @@ function handleUserPromptSubmit({
   const verdict = evaluate(compiledPolicy, 'prompt', promptContent, { canRewrite: false });
 
   if (verdict.violations.length > 0) {
-    const { identity } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+    const { identity, transcriptMeta } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+    const client = resolveCodexClient({ event, transcriptMeta });
     const records = buildViolations(verdict.violations, {
       timeMs: nowMs,
       surface: 'prompt',
       policyVersion: compiledPolicy.version,
+      client,
       identity,
       sessionId,
     });
@@ -359,11 +382,13 @@ function handlePreToolUse({
   }
 
   if (effectiveViolations.length > 0) {
-    const { identity } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+    const { identity, transcriptMeta } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+    const client = resolveCodexClient({ event, transcriptMeta });
     const records = buildViolations(effectiveViolations, {
       timeMs: nowMs,
       surface: 'tool_input',
       policyVersion: compiledPolicy.version,
+      client,
       identity,
       sessionId,
       toolName,
@@ -432,16 +457,34 @@ function handlePostToolUse({
 
   const toolName = nonEmpty(event.tool_name);
   const toolResponse = event.tool_response;
-  // PostToolUse ALWAYS fails closed with `decision: "block"` (never `continue: false`)
-  // because Codex does not rewrite tool output in place and `continue: false` leaks original output.
-  const verdict = evaluate(compiledPolicy, 'tool_output', toolResponse, { canRewrite: false });
+  // Direct-mode string tool outputs (<= 64 KB) can redact in place via `continue: false`.
+  // Code Mode (`parent_tool_use_id != null`), non-string responses, and oversized rewrites
+  // always fail closed with `decision: "block"` (never `continue: false`).
+  const isDirectStringResponse = event.parent_tool_use_id == null && typeof toolResponse === 'string';
+  const verdict = evaluate(compiledPolicy, 'tool_output', toolResponse, { canRewrite: isDirectStringResponse });
 
-  if (verdict.violations.length > 0) {
-    const { identity } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
-    const records = buildViolations(verdict.violations, {
+  let effectiveOutcome = verdict.outcome;
+  let effectiveViolations = verdict.violations;
+  let effectiveReason = verdict.reason;
+
+  if (effectiveOutcome === 'rewrite') {
+    if (typeof verdict.content !== 'string' || verdict.content.length > MAX_DIRECT_POST_TOOL_REDACT_CHARS) {
+      effectiveOutcome = 'block';
+      effectiveViolations = verdict.violations.map((v) =>
+        v.action === 'redact' ? { rule_id: v.rule_id, action: 'redaction_failed' } : v,
+      );
+      effectiveReason = formatBlockReason(compiledPolicy, verdict.violations);
+    }
+  }
+
+  if (effectiveViolations.length > 0) {
+    const { identity, transcriptMeta } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+    const client = resolveCodexClient({ event, transcriptMeta });
+    const records = buildViolations(effectiveViolations, {
       timeMs: nowMs,
       surface: 'tool_output',
       policyVersion: compiledPolicy.version,
+      client,
       identity,
       sessionId,
       toolName,
@@ -457,10 +500,17 @@ function handlePostToolUse({
     maybeSpawnWorker(spawnFn, spawnOpts);
   }
 
-  if (verdict.outcome === 'block') {
+  if (effectiveOutcome === 'rewrite') {
     return {
       exitCode: 0,
-      stdout: JSON.stringify({ decision: 'block', reason: verdict.reason }),
+      stdout: JSON.stringify({ continue: false, reason: verdict.content }),
+    };
+  }
+
+  if (effectiveOutcome === 'block') {
+    return {
+      exitCode: 0,
+      stdout: JSON.stringify({ decision: 'block', reason: effectiveReason }),
     };
   }
 

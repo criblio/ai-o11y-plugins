@@ -350,11 +350,12 @@ function violationRecord(fields) {
   return { timeMs: fields.timeMs, body: VIOLATION_BODY, attributes };
 }
 function heartbeatRecord(fields) {
+  const pluginVersion = fields.pluginVersion ?? fields.modVersion;
   const attributes = {
     policy_version: fields.policyVersion ?? 'none',
     client: resolveClient(fields.client),
     ...identityAttributes(fields.identity, fields.sessionId),
-    'mod.version': fields.modVersion,
+    'plugin.version': pluginVersion,
     policy_source: fields.policyVersion == null ? 'none' : fields.policySource,
   };
   if (fields.claudeCodeVersion) attributes['claude_code.version'] = fields.claudeCodeVersion;
@@ -376,14 +377,14 @@ function logsUrl(endpoint) {
   if (base.endsWith('/v1/logs')) return base;
   return `${base}/v1/logs`;
 }
-function toOtlpLogs(records, modVersion) {
+function toOtlpLogs(records, pluginVersion) {
   return {
     resourceLogs: [
       {
         resource: { attributes: [{ key: 'service.name', value: { stringValue: SERVICE_NAME } }] },
         scopeLogs: [
           {
-            scope: { name: SCOPE_NAME, version: modVersion },
+            scope: { name: SCOPE_NAME, version: pluginVersion },
             logRecords: records.map(encodeRecord),
           },
         ],

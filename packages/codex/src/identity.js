@@ -1,7 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { CODEX_VERSION_CACHE_TTL_MS, MAX_AUTH_FILE_BYTES, MAX_TRANSCRIPT_FIRST_LINE_BYTES } from './constants.js';
+import {
+  CLIENT,
+  CLIENT_DESKTOP,
+  CODEX_VERSION_CACHE_TTL_MS,
+  MAX_AUTH_FILE_BYTES,
+  MAX_TRANSCRIPT_FIRST_LINE_BYTES,
+} from './constants.js';
 import { atomicWriteFileSync } from './fsQueueIo.js';
 
 const SEMVER_PATTERN = /\b(\d+\.\d+\.\d+)\b/;
@@ -120,9 +126,11 @@ export function sessionMetaFromTranscript(firstLine) {
 
   const userId = nonEmpty(payload.creator_user_id) ?? nonEmpty(payload.creator_account_id);
   const cliVersion = parseSemver(payload.cli_version);
+  const originator = nonEmpty(payload.originator);
   const out = {};
   if (userId) out.userId = userId;
   if (cliVersion) out.cliVersion = cliVersion;
+  if (originator) out.originator = originator;
   return out;
 }
 
@@ -176,6 +184,19 @@ export function resolveIdentity(options = {}) {
   if (email) identity.email = email;
   if (id) identity.id = id;
   return { identity, transcriptMeta };
+}
+
+/**
+ * Resolves the Codex client identifier (`codex_desktop` vs `codex`).
+ * Returns `codex_desktop` when `transcriptMeta?.originator` (or `event?.originator`)
+ * starts with `Codex Desktop` (case-insensitive), otherwise `codex`.
+ */
+export function resolveCodexClient({ event, transcriptMeta } = {}) {
+  const originator = nonEmpty(transcriptMeta?.originator) ?? nonEmpty(event?.originator);
+  if (originator && originator.toLowerCase().startsWith('codex desktop')) {
+    return CLIENT_DESKTOP;
+  }
+  return CLIENT;
 }
 
 function defaultExecCodexVersion() {

@@ -415,7 +415,7 @@ test('one heartbeat per session start, attributed from the login record', FILE_O
     'user.email': 'dev@example.com',
     'user.id': 'device-1',
     'session.id': 'session-1',
-    'mod.version': MOD_VERSION,
+    'plugin.version': MOD_VERSION,
     policy_source: 'file',
     'claude_code.version': '2.1.330',
   });
@@ -936,32 +936,28 @@ test(
   },
 );
 
-test(
-  '30-minute refresh loading a new policy version emits a follow-up heartbeat',
-  ENDPOINT_OPTIONS,
-  async ($, on) => {
-    const v1 = { ...FIXTURE_POLICY, version: 1 };
-    const v2 = { ...FIXTURE_POLICY, version: 2 };
-    let gets = 0;
-    const h = host(on, {
-      endpoint: (e: any) => {
-        if (e.url.endsWith('/oauth/token')) return TOKEN_OK;
-        gets += 1;
-        return gets === 1 ? policyAnswer(v1) : policyAnswer(v2);
-      },
-    });
-    await startSession($, h);
-    expect(heartbeatsOf(h)).toEqual([{ policy_version: '1', policy_source: 'endpoint' }]);
+test('30-minute refresh loading a new policy version emits a follow-up heartbeat', ENDPOINT_OPTIONS, async ($, on) => {
+  const v1 = { ...FIXTURE_POLICY, version: 1 };
+  const v2 = { ...FIXTURE_POLICY, version: 2 };
+  let gets = 0;
+  const h = host(on, {
+    endpoint: (e: any) => {
+      if (e.url.endsWith('/oauth/token')) return TOKEN_OK;
+      gets += 1;
+      return gets === 1 ? policyAnswer(v1) : policyAnswer(v2);
+    },
+  });
+  await startSession($, h);
+  expect(heartbeatsOf(h)).toEqual([{ policy_version: '1', policy_source: 'endpoint' }]);
 
-    await h.clock.advance(REFRESH_INTERVAL_MS);
-    await h.clock.settle();
-    await flush(h);
-    expect(heartbeatsOf(h)).toEqual([
-      { policy_version: '1', policy_source: 'endpoint' },
-      { policy_version: '2', policy_source: 'endpoint' },
-    ]);
-  },
-);
+  await h.clock.advance(REFRESH_INTERVAL_MS);
+  await h.clock.settle();
+  await flush(h);
+  expect(heartbeatsOf(h)).toEqual([
+    { policy_version: '1', policy_source: 'endpoint' },
+    { policy_version: '2', policy_source: 'endpoint' },
+  ]);
+});
 
 test(
   '30-minute refresh returning the same policy version does not emit a duplicate heartbeat',

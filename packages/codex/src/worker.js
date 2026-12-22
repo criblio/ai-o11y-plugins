@@ -297,15 +297,16 @@ export async function runWorker(options = {}) {
           execCodexVersion: options.execCodexVersion,
           nowMs,
         });
+        const transitionClient = prevHeartbeat.client || CLIENT;
         const record = heartbeatRecord({
           timeMs: nowMs,
           policyVersion: newVersion,
           policySource: newSource,
-          client: CLIENT,
+          client: transitionClient,
           identity,
           sessionId: prevHeartbeat.session_id ?? undefined,
           clientVersion,
-          modVersion: MOD_VERSION,
+          pluginVersion: MOD_VERSION,
         });
         const queueDir = path.join(stateDir, 'queue');
         appendRecordsToQueue(queueDir, {
@@ -321,6 +322,7 @@ export async function runWorker(options = {}) {
             policy_version: newVersion,
             policy_source: newSource,
             session_id: prevHeartbeat.session_id ?? null,
+            client: transitionClient,
           },
         };
       }

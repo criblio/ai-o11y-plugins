@@ -39,7 +39,9 @@ export interface HeartbeatRecordFields {
   sessionId?: string;
   clientVersion?: string;
   claudeCodeVersion?: string;
-  modVersion: string;
+  pluginVersion?: string;
+  /** @deprecated Use `pluginVersion` instead. */
+  modVersion?: string;
 }
 
 export type OtlpAttributeValue = { stringValue: string } | { intValue: string } | { doubleValue: number };
@@ -71,4 +73,4 @@ export interface OtlpLogsPayload {
 export declare function violationRecord(fields: ViolationRecordFields): ReportRecord;
 export declare function heartbeatRecord(fields: HeartbeatRecordFields): ReportRecord;
 export declare function logsUrl(endpoint: string | null | undefined): string;
-export declare function toOtlpLogs(records: ReportRecord[], modVersion: string): OtlpLogsPayload;
+export declare function toOtlpLogs(records: ReportRecord[], pluginVersion: string): OtlpLogsPayload;

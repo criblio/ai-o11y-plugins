@@ -1,5 +1,7 @@
 export const CLIENT = 'codex';
-export const MOD_VERSION = '0.1.1';
+export const CLIENT_DESKTOP = 'codex_desktop';
+export const MOD_VERSION = '0.1.2';
+export const PLUGIN_VERSION = MOD_VERSION;
 export const MIN_CODEX_VERSION = '0.173.0';
 export const NOT_LOADED = "Cribl policy hasn't loaded, so this was blocked.";
 
@@ -15,3 +17,4 @@ export const MAX_AUTH_FILE_BYTES = 4 * 1024 * 1024;
 export const MAX_SECRET_FILE_BYTES = 64 * 1024;
 export const MAX_TRANSCRIPT_FIRST_LINE_BYTES = 1024 * 1024;
 export const MAX_STDIN_BYTES = 16 * 1024 * 1024;
+export const MAX_DIRECT_POST_TOOL_REDACT_CHARS = 64_000;

@@ -338,11 +338,12 @@ function violationRecord(fields) {
   return { timeMs: fields.timeMs, body: VIOLATION_BODY, attributes };
 }
 function heartbeatRecord(fields) {
+  const pluginVersion = fields.pluginVersion ?? fields.modVersion;
   const attributes = {
     policy_version: fields.policyVersion ?? 'none',
     client: resolveClient(fields.client),
     ...identityAttributes(fields.identity, fields.sessionId),
-    'mod.version': fields.modVersion,
+    'plugin.version': pluginVersion,
     policy_source: fields.policyVersion == null ? 'none' : fields.policySource,
   };
   if (fields.claudeCodeVersion) attributes['claude_code.version'] = fields.claudeCodeVersion;
@@ -364,14 +365,14 @@ function logsUrl(endpoint) {
   if (base.endsWith('/v1/logs')) return base;
   return `${base}/v1/logs`;
 }
-function toOtlpLogs(records, modVersion) {
+function toOtlpLogs(records, pluginVersion) {
   return {
     resourceLogs: [
       {
         resource: { attributes: [{ key: 'service.name', value: { stringValue: SERVICE_NAME } }] },
         scopeLogs: [
           {
-            scope: { name: SCOPE_NAME, version: modVersion },
+            scope: { name: SCOPE_NAME, version: pluginVersion },
             logRecords: records.map(encodeRecord),
           },
         ],
@@ -724,7 +725,8 @@ import path from 'node:path';
 
 // src/constants.js
 var CLIENT = 'codex';
-var MOD_VERSION = '0.1.1';
+var CLIENT_DESKTOP = 'codex_desktop';
+var MOD_VERSION = '0.1.2';
 var MIN_CODEX_VERSION = '0.173.0';
 var NOT_LOADED = "Cribl policy hasn't loaded, so this was blocked.";
 var INITIAL_LOAD_TIMEOUT_MS = 5e3;
@@ -738,6 +740,7 @@ var MAX_AUTH_FILE_BYTES = 4 * 1024 * 1024;
 var MAX_SECRET_FILE_BYTES = 64 * 1024;
 var MAX_TRANSCRIPT_FIRST_LINE_BYTES = 1024 * 1024;
 var MAX_STDIN_BYTES = 16 * 1024 * 1024;
+var MAX_DIRECT_POST_TOOL_REDACT_CHARS = 64e3;
 
 // src/config.js
 var STRING_KEYS = [
@@ -1427,6 +1430,7 @@ function normalizeHeartbeat(value) {
     policy_version: policyVersion,
     policy_source: policySource,
     session_id: typeof value.session_id === 'string' && value.session_id ? value.session_id : null,
+    client: typeof value.client === 'string' && value.client.trim() ? value.client.trim() : null,
   };
 }
 
@@ -1533,9 +1537,11 @@ function sessionMetaFromTranscript(firstLine) {
   if (!payload) return {};
   const userId = nonEmpty2(payload.creator_user_id) ?? nonEmpty2(payload.creator_account_id);
   const cliVersion = parseSemver(payload.cli_version);
+  const originator = nonEmpty2(payload.originator);
   const out = {};
   if (userId) out.userId = userId;
   if (cliVersion) out.cliVersion = cliVersion;
+  if (originator) out.originator = originator;
   return out;
 }
 function parseSemver(text) {
@@ -1576,6 +1582,13 @@ function resolveIdentity(options = {}) {
   if (email) identity.email = email;
   if (id) identity.id = id;
   return { identity, transcriptMeta };
+}
+function resolveCodexClient({ event, transcriptMeta } = {}) {
+  const originator = nonEmpty2(transcriptMeta?.originator) ?? nonEmpty2(event?.originator);
+  if (originator && originator.toLowerCase().startsWith('codex desktop')) {
+    return CLIENT_DESKTOP;
+  }
+  return CLIENT;
 }
 function defaultExecCodexVersion() {
   try {
@@ -1997,15 +2010,16 @@ async function runWorker(options = {}) {
           execCodexVersion: options.execCodexVersion,
           nowMs,
         });
+        const transitionClient = prevHeartbeat.client || CLIENT;
         const record = heartbeatRecord({
           timeMs: nowMs,
           policyVersion: newVersion,
           policySource: newSource,
-          client: CLIENT,
+          client: transitionClient,
           identity,
           sessionId: prevHeartbeat.session_id ?? void 0,
           clientVersion,
-          modVersion: MOD_VERSION,
+          pluginVersion: MOD_VERSION,
         });
         const queueDir = path7.join(stateDir, 'queue');
         appendRecordsToQueue(queueDir, {
@@ -2021,6 +2035,7 @@ async function runWorker(options = {}) {
             policy_version: newVersion,
             policy_source: newSource,
             session_id: prevHeartbeat.session_id ?? null,
+            client: transitionClient,
           },
         };
       }
@@ -2072,7 +2087,14 @@ function formatMatchedRules(policy, ruleIds) {
     })
     .join(', ');
 }
-function buildViolations(violations, { timeMs, surface, policyVersion, identity, sessionId, toolName }) {
+function formatBlockReason(policy, violations) {
+  const matchedIds = violations
+    .filter((v) => v.action === 'redact' || v.action === 'redaction_failed' || v.action === 'block')
+    .map((v) => v.rule_id);
+  const ids = matchedIds.length > 0 ? matchedIds : violations.map((v) => v.rule_id);
+  return `Cribl policy version ${policy.version} blocked this tool result: it matched ${formatMatchedRules(policy, ids)} and the match could not be redacted.`;
+}
+function buildViolations(violations, { timeMs, surface, policyVersion, client, identity, sessionId, toolName }) {
   return violations.map((violation) =>
     violationRecord({
       timeMs,
@@ -2080,7 +2102,7 @@ function buildViolations(violations, { timeMs, surface, policyVersion, identity,
       action: violation.action,
       surface,
       policyVersion,
-      client: CLIENT,
+      client: client || CLIENT,
       identity,
       sessionId,
       toolName,
@@ -2117,6 +2139,7 @@ async function handleHookEvent(event, options = {}) {
   switch (hookEventName) {
     case 'SessionStart':
       return handleSessionStart({
+        event,
         config,
         stateDir,
         queueDir,
@@ -2185,6 +2208,7 @@ async function handleHookEvent(event, options = {}) {
   }
 }
 async function handleSessionStart({
+  event,
   config,
   stateDir,
   queueDir,
@@ -2200,6 +2224,7 @@ async function handleSessionStart({
   spawnOpts,
 }) {
   const { identity, transcriptMeta } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+  const client = resolveCodexClient({ event, transcriptMeta });
   const clientVersion = resolveCodexVersion({ transcriptMeta, stateDir, execCodexVersion, nowMs });
   let { cache, compiledPolicy } = readPolicyCache(stateDir);
   if (!compiledPolicy) {
@@ -2224,17 +2249,18 @@ async function handleSessionStart({
       policy_version: policyVersion,
       policy_source: policySource,
       session_id: sessionId ?? null,
+      client,
     },
   });
   const heartbeat = heartbeatRecord({
     timeMs: nowMs,
     policyVersion,
     policySource,
-    client: CLIENT,
+    client,
     identity,
     sessionId,
     clientVersion,
-    modVersion: MOD_VERSION,
+    pluginVersion: MOD_VERSION,
   });
   appendRecordsToQueue(queueDir, {
     sessionId,
@@ -2271,11 +2297,13 @@ function handleUserPromptSubmit({
   const promptContent = event.prompt === void 0 || event.prompt === null ? '' : event.prompt;
   const verdict = evaluate(compiledPolicy, 'prompt', promptContent, { canRewrite: false });
   if (verdict.violations.length > 0) {
-    const { identity } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+    const { identity, transcriptMeta } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+    const client = resolveCodexClient({ event, transcriptMeta });
     const records = buildViolations(verdict.violations, {
       timeMs: nowMs,
       surface: 'prompt',
       policyVersion: compiledPolicy.version,
+      client,
       identity,
       sessionId,
     });
@@ -2345,11 +2373,13 @@ function handlePreToolUse({
     effectiveReason = `Cribl policy version ${compiledPolicy.version} blocked this tool call: it matched ${formatMatchedRules(compiledPolicy, redactionFailedIds)} and the match could not be redacted.`;
   }
   if (effectiveViolations.length > 0) {
-    const { identity } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+    const { identity, transcriptMeta } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+    const client = resolveCodexClient({ event, transcriptMeta });
     const records = buildViolations(effectiveViolations, {
       timeMs: nowMs,
       surface: 'tool_input',
       policyVersion: compiledPolicy.version,
+      client,
       identity,
       sessionId,
       toolName,
@@ -2413,13 +2443,28 @@ function handlePostToolUse({
   }
   const toolName = nonEmpty3(event.tool_name);
   const toolResponse = event.tool_response;
-  const verdict = evaluate(compiledPolicy, 'tool_output', toolResponse, { canRewrite: false });
-  if (verdict.violations.length > 0) {
-    const { identity } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
-    const records = buildViolations(verdict.violations, {
+  const isDirectStringResponse = event.parent_tool_use_id == null && typeof toolResponse === 'string';
+  const verdict = evaluate(compiledPolicy, 'tool_output', toolResponse, { canRewrite: isDirectStringResponse });
+  let effectiveOutcome = verdict.outcome;
+  let effectiveViolations = verdict.violations;
+  let effectiveReason = verdict.reason;
+  if (effectiveOutcome === 'rewrite') {
+    if (typeof verdict.content !== 'string' || verdict.content.length > MAX_DIRECT_POST_TOOL_REDACT_CHARS) {
+      effectiveOutcome = 'block';
+      effectiveViolations = verdict.violations.map((v) =>
+        v.action === 'redact' ? { rule_id: v.rule_id, action: 'redaction_failed' } : v,
+      );
+      effectiveReason = formatBlockReason(compiledPolicy, verdict.violations);
+    }
+  }
+  if (effectiveViolations.length > 0) {
+    const { identity, transcriptMeta } = resolveIdentity({ userEmail, userId, codexHome, transcriptPath });
+    const client = resolveCodexClient({ event, transcriptMeta });
+    const records = buildViolations(effectiveViolations, {
       timeMs: nowMs,
       surface: 'tool_output',
       policyVersion: compiledPolicy.version,
+      client,
       identity,
       sessionId,
       toolName,
@@ -2434,10 +2479,16 @@ function handlePostToolUse({
   } else if (needsWorkerRefresh(cache, nowMs) || hasPendingQueueRecords(queueDir)) {
     maybeSpawnWorker(spawnFn, spawnOpts);
   }
-  if (verdict.outcome === 'block') {
+  if (effectiveOutcome === 'rewrite') {
     return {
       exitCode: 0,
-      stdout: JSON.stringify({ decision: 'block', reason: verdict.reason }),
+      stdout: JSON.stringify({ continue: false, reason: verdict.content }),
+    };
+  }
+  if (effectiveOutcome === 'block') {
+    return {
+      exitCode: 0,
+      stdout: JSON.stringify({ decision: 'block', reason: effectiveReason }),
     };
   }
   return { exitCode: 0, stdout: '' };

@@ -12,15 +12,15 @@ This Codex plugin and CLI (`cribl-codex-policy`) enforces your org-wide Cribl AI
 
 Each rule in the org policy sets an action (`off`, `detect`, `redact`, or `block`) per surface. When multiple rules match, the strongest action wins (`block > redact > detect`) and every matched rule emits its own violation event.
 
-| Surface       | Codex Hook          | `detect`                | `redact`                                                                                                                                                                                                         | `block`                                                                 |
-| ------------- | ------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `prompt`      | `UserPromptSubmit`  | Allow + report `detect` | **Fail closed** (`decision: "block"`) + report `redaction_failed` (Codex `UserPromptSubmit` cannot rewrite prompts in place)                                                                                     | Block (`decision: "block"`) + report `block`                            |
-| `tool_input`  | `PreToolUse` (`*`)  | Allow + report `detect` | Rewrite via `hookSpecificOutput.updatedInput` + report `redact`; if rewritten shape is invalid (`Bash`/`apply_patch` missing string `command` or key collapse), fail closed (`deny`) + report `redaction_failed` | Deny (`hookSpecificOutput.permissionDecision: "deny"`) + report `block` |
-| `tool_output` | `PostToolUse` (`*`) | Allow + report `detect` | **Fail closed** (`decision: "block"`, never `continue: false`) + report `redaction_failed`                                                                                                                       | Block (`decision: "block"`, never `continue: false`) + report `block`   |
+| Surface       | Codex Hook          | `detect`                | `redact`                                                                                                                                                                                                                                        | `block`                                                                 |
+| ------------- | ------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `prompt`      | `UserPromptSubmit`  | Allow + report `detect` | **Fail closed** (`decision: "block"`) + report `redaction_failed` (Codex `UserPromptSubmit` cannot rewrite prompts in place)                                                                                                                    | Block (`decision: "block"`) + report `block`                            |
+| `tool_input`  | `PreToolUse` (`*`)  | Allow + report `detect` | Rewrite via `hookSpecificOutput.updatedInput` + report `redact`; if rewritten shape is invalid (`Bash`/`apply_patch` missing string `command` or key collapse), fail closed (`deny`) + report `redaction_failed`                                | Deny (`hookSpecificOutput.permissionDecision: "deny"`) + report `block` |
+| `tool_output` | `PostToolUse` (`*`) | Allow + report `detect` | **Direct-mode string (<= 64 KB):** redact via `continue: false` + report `redact`. **Code Mode (`parent_tool_use_id != null`), non-string, or > 64 KB:** fail closed (`decision: "block"`, never `continue: false`) + report `redaction_failed` | Block (`decision: "block"`, never `continue: false`) + report `block`   |
 
 - **Never-loaded or `{"status":"none"}` policy:** `UserPromptSubmit`, `PreToolUse`, and `PostToolUse` fail closed with `Cribl policy hasn't loaded, so this was blocked.` and emit **no** violation event (the heartbeat reports `policy_version: "none"`).
 - **Hook exceptions / scan limits / timeouts:** Any unhandled error, scan limit breach (`> 2,000,000` chars, `> 50,000` strings, or `> 64` nesting depth), or 8s internal deadline breach writes a safe metadata-only message to `stderr` and exits `2` on blocking hooks (triggering Codex's `onFailure: "block"`). Matched text and secrets are never written to stdout, stderr, or OTLP logs.
-- **No `continue: false` on `PostToolUse`:** `PostToolUse` always blocks with `{"decision":"block","reason":"..."}` rather than `continue: false`, ensuring original tool output is never exposed to Code Mode JS.
+- **Discriminated `PostToolUse` redaction:** Direct-mode string tool outputs (`parent_tool_use_id == null` and `typeof tool_response === 'string'`) up to 64 KB redact in place via `{"continue":false,"reason":"<redacted>"}` and report `action: "redact"`. Oversized (> 64 KB), Code Mode (`parent_tool_use_id != null`), and non-string responses always fail closed with `{"decision":"block","reason":"..."}` and report `action: "redaction_failed"` (never `continue: false`), ensuring original tool output is never exposed to Code Mode JS.
 
 ## Pilot Installation
 
@@ -58,7 +58,7 @@ node "${PLUGIN_ROOT}/dist/cribl-codex-policy.mjs" doctor
 
 ### 2. Download or build the MDM release archive
 
-Enterprise MDM admins (Jamf, Kandji, Intune, Fleet) do not install via `codex plugin add` because `allow_managed_hooks_only = true` disables user and plugin hooks. Instead, download the versioned `cribl-codex-policy-X.Y.Z.tar.gz` archive and `.sha256` checksum from [GitHub Releases](https://github.com/criblio/ai-o11y-plugins/releases) — or build them locally from this repo:
+Enterprise MDM admins (Jamf, Kandji, Intune, Fleet) deploy the managed CLI bundle and `requirements.toml` directly rather than via `codex plugin add`, so org hooks are auto-trusted, non-disableable, and work under both default and managed-only lockdown postures. Download the versioned `cribl-codex-policy-X.Y.Z.tar.gz` archive and `.sha256` checksum from [GitHub Releases](https://github.com/criblio/ai-o11y-plugins/releases) — or build them locally from this repo:
 
 ```sh
 npm run package:codex:mdm # (or `npm run package:mdm` inside packages/codex)
@@ -94,9 +94,10 @@ Deploy `cribl-codex-policy.mjs` (`0755`, root-owned) to `/etc/codex/hooks/cribl-
 Lock down Codex hooks in managed `requirements.toml` (also shipped as [`examples/requirements.toml.example`](./examples/requirements.toml.example)):
 
 ```toml
-# Strict lockdown: skips user, project, and plugin hooks.
-# Omit or set false to allow developer hooks alongside immutable org hooks.
-allow_managed_hooks_only = true
+# Managed + user hooks (default): org hooks stay auto-trusted, non-disableable, and win on
+# Block/Deny; prefer Block over Redact on tool_input for high-sensitivity rules.
+# Uncomment below for managed-only lockdown / non-bypassable PreToolUse redaction.
+# allow_managed_hooks_only = true
 
 [features]
 hooks = true
@@ -138,8 +139,8 @@ timeout = 3
 
 **Choosing a managed-hooks posture:**
 
-- **Strict lockdown (`allow_managed_hooks_only = true`, default):** Only org-managed hooks run; user, project, session, and plugin hooks are skipped. Required when your organization relies on non-bypassable `PreToolUse` redaction (`updatedInput`), because Codex resolves concurrent `PreToolUse` rewrites by last-to-finish.
-- **Coexistence (`allow_managed_hooks_only` omitted or `false`):** Developers can keep their own user, project, and plugin hooks while Cribl's org-defined hooks in `requirements.toml` stay auto-trusted, cannot be disabled in `/hooks` or `config.toml`, and always win on `Block`/`Deny`. Under coexistence, prefer **Block** over **Redact** on `tool_input` for high-sensitivity rules so untrusted user `PreToolUse` hooks cannot overwrite `updatedInput`.
+- **Managed + user hooks (default):** Leave `allow_managed_hooks_only` commented out (or `false`). Developers can keep their own user, project, and plugin hooks while Cribl's org-defined hooks in `requirements.toml` stay auto-trusted, cannot be disabled in `/hooks` or `config.toml`, and always win on `Block`/`Deny`. With user hooks enabled, prefer **Block** over **Redact** on `tool_input` for high-sensitivity rules so untrusted user `PreToolUse` hooks cannot overwrite `updatedInput`.
+- **Managed-only lockdown (opt-in):** Uncomment `allow_managed_hooks_only = true`. Only org-managed hooks run; user, project, session, and plugin hooks are skipped. Enable this when your organization requires non-bypassable `PreToolUse` redaction (`updatedInput`), because Codex resolves concurrent `PreToolUse` rewrites by last-to-finish.
 
 When `"managed_only": true` is set in `/etc/codex/cribl-policy.json`, all user config files (`$PLUGIN_DATA/config.json`, `$CODEX_HOME/cribl-policy.json`) and user environment overrides are ignored.
 
@@ -172,7 +173,7 @@ Configuration is resolved in strict order (highest to lowest):
 
 ## Identity and Version Resolution
 
-OTLP events carry `client: "codex"` and resolve user attribution without ever reading `$USER` or `os.userInfo().username`:
+OTLP events carry `client: "codex"` (or `"codex_desktop"` when `session_meta.payload.originator` / `event.originator` starts with `"Codex Desktop"`), heartbeat `plugin.version`, and user attribution resolved without ever reading `$USER` or `os.userInfo().username`:
 
 1. Operator overrides (`CRIBL_POLICY_USER_EMAIL` / `CRIBL_POLICY_USER_ID`, or `user_email` / `user_id` in config).
 2. `$CODEX_HOME/auth.json` (capped at 4 MiB): decodes `tokens.id_token` JWT payload (`email`, `https://api.openai.com/auth.user_id` / `chatgpt_user_id` / `tokens.account_id` / `sub`).

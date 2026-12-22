@@ -44,8 +44,8 @@ Then run `configure` and `doctor` (or follow the bundled `setup` skill) and appr
 
 Claude Code and Codex plugins are versioned and tagged independently so organizations can pin and roll out each client on its own cadence:
 
-- **Claude Code:** `claude-vX.Y.Z` (current: `claude-v0.1.1`)
-- **OpenAI Codex:** `codex-vX.Y.Z` (current: `codex-v0.1.1`)
+- **Claude Code:** `claude-vX.Y.Z` (current: `claude-v0.1.2`)
+- **OpenAI Codex:** `codex-vX.Y.Z` (current: `codex-v0.1.2`)
 
 ## Development
 
@@ -61,15 +61,15 @@ npm run validate:claude
 
 ### Root Scripts
 
-| Script                    | Purpose                                                                      |
-| ------------------------- | ---------------------------------------------------------------------------- |
-| `npm run build`           | Rebuild self-contained bundles for `packages/claude` and `packages/codex`    |
-| `npm run check:bundle`    | Verify committed bundles match `packages/policy-core` and plugin sources     |
-| `npm test`                | Run unit and bundle tests across `policy-core`, `claude`, and `codex`        |
-| `npm run test:core`       | Run `packages/policy-core` unit and schema tests                             |
-| `npm run test:claude`     | Run `packages/claude` unit and bundle freshness tests                        |
-| `npm run test:codex`      | Run `packages/codex` unit, bundle, worker, and E2E tests                     |
-| `npm run validate:claude` | Validate both the root marketplace manifest and `packages/claude` plugin                  |
+| Script                      | Purpose                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `npm run build`             | Rebuild self-contained bundles for `packages/claude` and `packages/codex`                                     |
+| `npm run check:bundle`      | Verify committed bundles match `packages/policy-core` and plugin sources                                      |
+| `npm test`                  | Run unit and bundle tests across `policy-core`, `claude`, and `codex`                                         |
+| `npm run test:core`         | Run `packages/policy-core` unit and schema tests                                                              |
+| `npm run test:claude`       | Run `packages/claude` unit and bundle freshness tests                                                         |
+| `npm run test:codex`        | Run `packages/codex` unit, bundle, worker, and E2E tests                                                      |
+| `npm run validate:claude`   | Validate both the root marketplace manifest and `packages/claude` plugin                                      |
 | `npm run package:codex:mdm` | Build the Codex enterprise MDM archive (`packages/codex/release/cribl-codex-policy-X.Y.Z.tar.gz` + `.sha256`) |
 
 To run Claude Code's hook-wiring test suite:

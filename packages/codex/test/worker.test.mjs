@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { REFRESH_INTERVAL_MS, violationRecord } from '../../policy-core/src/index.js';
 import { readPolicyCache, writePolicyCache } from '../src/cache.js';
+import { MOD_VERSION } from '../src/constants.js';
 import { appendRecordsToQueue, countPendingQueueRecords } from '../src/fsQueueIo.js';
 import { acquireWorkerLock, runWorker, WORKER_LOCK_FILE } from '../src/worker.js';
 
@@ -83,14 +84,20 @@ test('worker emits edge-triggered transition heartbeats (none->1, 1->2, 2->none)
     const stateDir = env.CRIBL_POLICY_STATE_DIR;
     const postedPayloads = [];
 
-    // Seed cache as if SessionStart had failed and sent heartbeat with policy_version: none
+    // Seed cache as if SessionStart had failed and sent heartbeat with policy_version: none (from Codex Desktop)
     writePolicyCache(stateDir, {
       policy: null,
       otlp_logs_url: 'https://collector.example/v1/logs',
       policy_source: 'none',
       fetched_at: 1000,
       last_error: 'network error',
-      last_heartbeat: { sent: true, policy_version: null, policy_source: 'none', session_id: 'sess-1' },
+      last_heartbeat: {
+        sent: true,
+        policy_version: null,
+        policy_source: 'none',
+        session_id: 'sess-1',
+        client: 'codex_desktop',
+      },
       retry_attempts: 1,
       next_retry_at: 6000,
     });
@@ -130,6 +137,12 @@ test('worker emits edge-triggered transition heartbeats (none->1, 1->2, 2->none)
     const hb1 = postedPayloads[0].payload.resourceLogs[0].scopeLogs[0].logRecords[0];
     assert.equal(hb1.body.stringValue, 'cribl.policy.heartbeat');
     assert.equal(hb1.attributes.find((a) => a.key === 'policy_version').value.intValue, '1');
+    assert.equal(hb1.attributes.find((a) => a.key === 'client').value.stringValue, 'codex_desktop');
+    assert.equal(hb1.attributes.find((a) => a.key === 'plugin.version').value.stringValue, MOD_VERSION);
+    assert.equal(
+      hb1.attributes.find((a) => a.key === 'mod.version'),
+      undefined,
+    );
     assert.equal(existsSync(path.join(stateDir, 'token-cache.json')), false, 'OAuth JWT must never be cached on disk');
     assert.equal(
       readFileSync(path.join(stateDir, 'policy-cache.json'), 'utf8').includes('ephemeral-jwt'),
@@ -159,6 +172,8 @@ test('worker emits edge-triggered transition heartbeats (none->1, 1->2, 2->none)
     assert.equal(postedPayloads.length, 2);
     const hb2 = postedPayloads[1].payload.resourceLogs[0].scopeLogs[0].logRecords[0];
     assert.equal(hb2.attributes.find((a) => a.key === 'policy_version').value.intValue, '2');
+    assert.equal(hb2.attributes.find((a) => a.key === 'client').value.stringValue, 'codex_desktop');
+    assert.equal(hb2.attributes.find((a) => a.key === 'plugin.version').value.stringValue, MOD_VERSION);
 
     // 5. Refresh returns { status: "none" } -> clears cache AND emits 2 -> none transition heartbeat
     macroPayload = macroResponse({ status: 'none' });
@@ -170,6 +185,7 @@ test('worker emits edge-triggered transition heartbeats (none->1, 1->2, 2->none)
     const hb3 = postedPayloads[2].payload.resourceLogs[0].scopeLogs[0].logRecords[0];
     assert.equal(hb3.attributes.find((a) => a.key === 'policy_version').value.stringValue, 'none');
     assert.equal(hb3.attributes.find((a) => a.key === 'policy_source').value.stringValue, 'none');
+    assert.equal(hb3.attributes.find((a) => a.key === 'client').value.stringValue, 'codex_desktop');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

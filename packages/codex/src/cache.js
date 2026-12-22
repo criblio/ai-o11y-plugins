@@ -219,5 +219,6 @@ function normalizeHeartbeat(value) {
     policy_version: policyVersion,
     policy_source: policySource,
     session_id: typeof value.session_id === 'string' && value.session_id ? value.session_id : null,
+    client: typeof value.client === 'string' && value.client.trim() ? value.client.trim() : null,
   };
 }

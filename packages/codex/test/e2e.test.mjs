@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { BUNDLE_PATH } from '../scripts/build.mjs';
+import { MOD_VERSION } from '../src/constants.js';
 
 function makeTempDir() {
   return mkdtempSync(path.join(os.tmpdir(), 'cribl-codex-e2e-'));
@@ -257,8 +258,8 @@ test('E2E subprocess: dist/cribl-codex-policy.mjs full lifecycle against mock OA
       },
     });
 
-    // 6. PostToolUse redact -> decision: "block" (NEVER continue: false)
-    const postToolRedact = await runBundle(['hook'], {
+    // 6a. Direct-mode string PostToolUse redact -> continue: false with redacted output
+    const postToolDirectRedact = await runBundle(['hook'], {
       env,
       input: JSON.stringify({
         hook_event_name: 'PostToolUse',
@@ -268,11 +269,30 @@ test('E2E subprocess: dist/cribl-codex-policy.mjs full lifecycle against mock OA
         tool_response: 'contact jane@corp.example',
       }),
     });
-    assert.equal(postToolRedact.exitCode, 0, postToolRedact.stderr);
-    const postToolOut = JSON.parse(postToolRedact.stdout);
-    assert.equal(postToolOut.decision, 'block');
-    assert.equal('continue' in postToolOut, false);
-    assert.equal(postToolRedact.stdout.includes('jane@corp.example'), false);
+    assert.equal(postToolDirectRedact.exitCode, 0, postToolDirectRedact.stderr);
+    assert.deepEqual(JSON.parse(postToolDirectRedact.stdout), {
+      continue: false,
+      reason: 'contact [redacted:redact_email]',
+    });
+    assert.equal(postToolDirectRedact.stdout.includes('jane@corp.example'), false);
+
+    // 6b. Code Mode PostToolUse redact (parent_tool_use_id != null) -> decision: "block" (NEVER continue: false)
+    const postToolCodeModeRedact = await runBundle(['hook'], {
+      env,
+      input: JSON.stringify({
+        hook_event_name: 'PostToolUse',
+        session_id: 'e2e-sess-1',
+        transcript_path: transcriptPath,
+        parent_tool_use_id: 'call_parent_1',
+        tool_name: 'Read',
+        tool_response: 'contact jane@corp.example',
+      }),
+    });
+    assert.equal(postToolCodeModeRedact.exitCode, 0, postToolCodeModeRedact.stderr);
+    const postToolCodeModeOut = JSON.parse(postToolCodeModeRedact.stdout);
+    assert.equal(postToolCodeModeOut.decision, 'block');
+    assert.equal('continue' in postToolCodeModeOut, false);
+    assert.equal(postToolCodeModeRedact.stdout.includes('jane@corp.example'), false);
 
     // 7. Malformed stdin fails closed with exit 2 and safe stderr
     const corrupt = await runBundle(['hook'], { env, input: '{broken sk-live-99999' });
@@ -292,7 +312,7 @@ test('E2E subprocess: dist/cribl-codex-policy.mjs full lifecycle against mock OA
     assert.equal(workerRes.exitCode, 0, workerRes.stderr);
 
     const { otlpLogs } = mock.getStats();
-    assert.ok(otlpLogs.length >= 4, `expected >= 4 OTLP records (1 heartbeat + 3 violations), got ${otlpLogs.length}`);
+    assert.ok(otlpLogs.length >= 5, `expected >= 5 OTLP records (1 heartbeat + 4 violations), got ${otlpLogs.length}`);
 
     const serializedLogs = JSON.stringify(otlpLogs);
     assert.equal(serializedLogs.includes('jane@corp.example'), false, 'OTLP logs must never contain matched PII');
@@ -309,6 +329,8 @@ test('E2E subprocess: dist/cribl-codex-policy.mjs full lifecycle against mock OA
     const hbAttrs = attrsOf(heartbeat);
     assert.equal(hbAttrs.client, 'codex');
     assert.equal(hbAttrs['client.version'], '0.178.0');
+    assert.equal(hbAttrs['plugin.version'], MOD_VERSION);
+    assert.equal('mod.version' in hbAttrs, false);
     assert.equal(hbAttrs.policy_version, '2');
     assert.equal(hbAttrs.policy_source, 'endpoint');
     assert.equal(hbAttrs['user.email'], 'pilot@example.com');
@@ -325,6 +347,15 @@ test('E2E subprocess: dist/cribl-codex-policy.mjs full lifecycle against mock OA
           v.surface === 'tool_input' &&
           v.action === 'redact' &&
           v['tool.name'] === 'Bash' &&
+          v.rule_id === 'redact_email',
+      ),
+    );
+    assert.ok(
+      violations.some(
+        (v) =>
+          v.surface === 'tool_output' &&
+          v.action === 'redact' &&
+          v['tool.name'] === 'Read' &&
           v.rule_id === 'redact_email',
       ),
     );
