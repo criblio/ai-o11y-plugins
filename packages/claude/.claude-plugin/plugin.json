@@ -51,6 +51,12 @@
       "type": "string",
       "title": "OTLP logs URL (optional)",
       "description": "Optional. Overrides the OTLP/HTTP logs URL published in the AI Observability policy Search Macro. Leave unset so the plugin learns the URL from the macro."
+    },
+    "policy_refresh_minutes": {
+      "type": "number",
+      "title": "Policy refresh interval in minutes (optional)",
+      "description": "Optional. How often the plugin refreshes the policy in the background (5 to 1440 minutes). Defaults to 30.",
+      "default": 30
     }
   }
 }

@@ -138,7 +138,8 @@ Claude Code asks for these values when you enable the plugin. The client secret 
 | `cribl_auth_url`      | No                               | `https://login.cribl.cloud/oauth/token` | Where the client credentials are exchanged for a bearer token.                                                                                                                 |
 | `cribl_auth_audience` | No                               | `https://api.cribl.cloud`               | Audience for the token request. Override only when targeting a custom OAuth authority.                                                                                         |
 | `policy_file`         | No                               | none                                    | A policy file exported from AI Observability. When set, it replaces the Cribl API as the policy source.                                                                        |
-| `otlp_endpoint`       | No                               | none                                    | Optional override for the OTLP/HTTP logs URL. When unset, the plugin uses the URL published in the Search Macro envelope and remembers it with the queued reports.             |
+| `otlp_endpoint`          | No                               | none                                    | Optional override for the OTLP/HTTP logs URL. When unset, the plugin uses the URL published in the Search Macro envelope and remembers it with the queued reports.             |
+| `policy_refresh_minutes` | No                               | `30`                                    | Optional background policy refresh interval in minutes (clamped to `5`–`1440`).                                                                                                |
 
 ### Loading and refreshing the policy
 

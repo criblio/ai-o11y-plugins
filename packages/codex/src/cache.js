@@ -112,18 +112,18 @@ export function writePolicyCache(stateDir, cache) {
   return safe;
 }
 
-export function isCacheStale(cache, nowMs = Date.now()) {
+export function isCacheStale(cache, nowMs = Date.now(), refreshIntervalMs = REFRESH_INTERVAL_MS) {
   if (!cache || cache.fetched_at === null) return true;
-  return nowMs - cache.fetched_at >= REFRESH_INTERVAL_MS;
+  return nowMs - cache.fetched_at >= refreshIntervalMs;
 }
 
-export function needsWorkerRefresh(cache, nowMs = Date.now()) {
+export function needsWorkerRefresh(cache, nowMs = Date.now(), refreshIntervalMs = REFRESH_INTERVAL_MS) {
   if (!cache) return true;
   if ((cache.retry_attempts || 0) > 0) {
     return nowMs >= (cache.next_retry_at || 0);
   }
   if (cache.fetched_at === null) return true;
-  if (nowMs - cache.fetched_at >= REFRESH_INTERVAL_MS) return true;
+  if (nowMs - cache.fetched_at >= refreshIntervalMs) return true;
   if (!cache.policy) return true;
   return false;
 }

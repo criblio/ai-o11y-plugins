@@ -91,6 +91,7 @@ test('managed_only: true ignores user config files and user env overrides', () =
         cribl_client_id: 'rogue-id',
         cribl_client_secret: 'rogue-secret',
         policy_file: '/tmp/rogue.json',
+        policy_refresh_minutes: 5,
       }),
     );
     writeFileSync(
@@ -100,6 +101,7 @@ test('managed_only: true ignores user config files and user env overrides', () =
         cribl_api_url: 'https://corp.cribl.cloud/api/v1',
         cribl_client_id: 'corp-client',
         cribl_client_secret_file: secretFile,
+        policy_refresh_minutes: 120,
       }),
     );
 
@@ -110,6 +112,7 @@ test('managed_only: true ignores user config files and user env overrides', () =
         CRIBL_POLICY_MANAGED_CONFIG: managedCfg,
         CRIBL_API_URL: 'https://override-attempt.example/api/v1',
         CRIBL_POLICY_FILE: '/tmp/bypass.json',
+        CRIBL_POLICY_REFRESH_MINUTES: '5',
         CRIBL_POLICY_USER_EMAIL: 'spoof@example.com',
       },
     });
@@ -118,6 +121,7 @@ test('managed_only: true ignores user config files and user env overrides', () =
     assert.equal(loaded.config.apiUrl, 'https://corp.cribl.cloud/api/v1');
     assert.equal(loaded.config.clientId, 'corp-client');
     assert.equal(loaded.config.clientSecret, 'super-managed-secret');
+    assert.equal(loaded.config.refreshIntervalMs, 120 * 60 * 1000);
     assert.equal(loaded.config.policyFile, '');
     assert.equal(loaded.userEmail, undefined);
     assert.equal(loaded.secretFileError, null);

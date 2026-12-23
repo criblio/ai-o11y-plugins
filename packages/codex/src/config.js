@@ -28,6 +28,7 @@ const ENV_MAP = [
   ['CRIBL_AUTH_AUDIENCE', 'cribl_auth_audience'],
   ['CRIBL_POLICY_FILE', 'policy_file'],
   ['CRIBL_OTLP_ENDPOINT', 'otlp_endpoint'],
+  ['CRIBL_POLICY_REFRESH_MINUTES', 'policy_refresh_minutes'],
   ['CRIBL_POLICY_USER_EMAIL', 'user_email'],
   ['CRIBL_POLICY_USER_ID', 'user_id'],
 ];
@@ -106,6 +107,13 @@ function applyLayer(target, layer) {
     if (typeof value !== 'string') continue;
     const normalized = key === 'cribl_client_secret' ? value : value.trim();
     if (normalized) target[key] = normalized;
+  }
+  const refresh = layer.policy_refresh_minutes;
+  if (typeof refresh === 'number' && Number.isFinite(refresh) && refresh > 0) {
+    target.policy_refresh_minutes = refresh;
+  } else if (typeof refresh === 'string' && refresh.trim()) {
+    const parsed = Number(refresh.trim());
+    if (Number.isFinite(parsed) && parsed > 0) target.policy_refresh_minutes = parsed;
   }
 }
 

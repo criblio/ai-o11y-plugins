@@ -565,9 +565,23 @@ async function sendBatches(io, state, options) {
 // ../policy-core/src/source.js
 var DEFAULT_AUTH_URL = 'https://login.cribl.cloud/oauth/token';
 var DEFAULT_AUTH_AUDIENCE = 'https://api.cribl.cloud';
-var REFRESH_INTERVAL_MS = 30 * 60 * 1e3;
+var DEFAULT_REFRESH_MINUTES = 30;
+var MIN_REFRESH_MINUTES = 5;
+var MAX_REFRESH_MINUTES = 1440;
+var REFRESH_INTERVAL_MS = DEFAULT_REFRESH_MINUTES * 60 * 1e3;
 var DEFAULT_POLICY_MACRO = 'ai_o11y_policy';
 var TOKEN_EARLY_MS = 60 * 1e3;
+function parseRefreshIntervalMs(value) {
+  let num = NaN;
+  if (typeof value === 'number') {
+    num = value;
+  } else if (typeof value === 'string' && value.trim()) {
+    num = Number(value.trim());
+  }
+  if (!Number.isFinite(num) || num <= 0) return REFRESH_INTERVAL_MS;
+  const clamped = Math.min(MAX_REFRESH_MINUTES, Math.max(MIN_REFRESH_MINUTES, Math.round(num)));
+  return clamped * 60 * 1e3;
+}
 function readConfig(options) {
   const text = (key, fallback = '') => {
     const value = options && typeof options[key] === 'string' ? options[key].trim() : '';
@@ -582,6 +596,7 @@ function readConfig(options) {
     authAudience: text('cribl_auth_audience', DEFAULT_AUTH_AUDIENCE),
     policyFile: text('policy_file'),
     otlpEndpoint: text('otlp_endpoint'),
+    refreshIntervalMs: parseRefreshIntervalMs(options?.policy_refresh_minutes),
   };
 }
 function policyUrl(apiUrl, macroId = DEFAULT_POLICY_MACRO) {
@@ -766,6 +781,7 @@ var ENV_MAP = [
   ['CRIBL_AUTH_AUDIENCE', 'cribl_auth_audience'],
   ['CRIBL_POLICY_FILE', 'policy_file'],
   ['CRIBL_OTLP_ENDPOINT', 'otlp_endpoint'],
+  ['CRIBL_POLICY_REFRESH_MINUTES', 'policy_refresh_minutes'],
   ['CRIBL_POLICY_USER_EMAIL', 'user_email'],
   ['CRIBL_POLICY_USER_ID', 'user_id'],
 ];
@@ -836,6 +852,13 @@ function applyLayer(target, layer) {
     if (typeof value !== 'string') continue;
     const normalized = key === 'cribl_client_secret' ? value : value.trim();
     if (normalized) target[key] = normalized;
+  }
+  const refresh = layer.policy_refresh_minutes;
+  if (typeof refresh === 'number' && Number.isFinite(refresh) && refresh > 0) {
+    target.policy_refresh_minutes = refresh;
+  } else if (typeof refresh === 'string' && refresh.trim()) {
+    const parsed = Number(refresh.trim());
+    if (Number.isFinite(parsed) && parsed > 0) target.policy_refresh_minutes = parsed;
   }
 }
 function readEnvLayer(env) {
@@ -1336,17 +1359,17 @@ function writePolicyCache(stateDir, cache) {
   atomicWriteFileSync(policyCachePath(stateDir), JSON.stringify(safe), 384);
   return safe;
 }
-function isCacheStale(cache, nowMs = Date.now()) {
+function isCacheStale(cache, nowMs = Date.now(), refreshIntervalMs = REFRESH_INTERVAL_MS) {
   if (!cache || cache.fetched_at === null) return true;
-  return nowMs - cache.fetched_at >= REFRESH_INTERVAL_MS;
+  return nowMs - cache.fetched_at >= refreshIntervalMs;
 }
-function needsWorkerRefresh(cache, nowMs = Date.now()) {
+function needsWorkerRefresh(cache, nowMs = Date.now(), refreshIntervalMs = REFRESH_INTERVAL_MS) {
   if (!cache) return true;
   if ((cache.retry_attempts || 0) > 0) {
     return nowMs >= (cache.next_retry_at || 0);
   }
   if (cache.fetched_at === null) return true;
-  if (nowMs - cache.fetched_at >= REFRESH_INTERVAL_MS) return true;
+  if (nowMs - cache.fetched_at >= refreshIntervalMs) return true;
   if (!cache.policy) return true;
   return false;
 }
@@ -1710,7 +1733,7 @@ async function runDoctor(options = {}) {
       `Cache present without active policy (last_error=${cache.last_error ?? 'none'}, pending_queue=${queueCount}).`,
     );
   } else {
-    const stale = isCacheStale(cache, nowMs);
+    const stale = isCacheStale(cache, nowMs, config.refreshIntervalMs);
     addCheck(
       'cache',
       stale ? 'warn' : 'ok',
@@ -1982,7 +2005,7 @@ async function runWorker(options = {}) {
     let compiledPolicy = readResult.compiledPolicy;
     let refreshed = false;
     const nowMs = now();
-    if (options.forceRefresh || needsWorkerRefresh(cache, nowMs)) {
+    if (options.forceRefresh || needsWorkerRefresh(cache, nowMs, config.refreshIntervalMs)) {
       refreshed = true;
       const sourceIo = options.sourceIo ?? createSourceIo({ timeoutMs: WORKER_HTTP_TIMEOUT_MS });
       const tokens = { value: null, expiresAt: 0 };
@@ -2157,6 +2180,7 @@ async function handleHookEvent(event, options = {}) {
     case 'UserPromptSubmit':
       return handleUserPromptSubmit({
         event,
+        refreshIntervalMs: config.refreshIntervalMs,
         stateDir,
         queueDir,
         codexHome,
@@ -2171,6 +2195,7 @@ async function handleHookEvent(event, options = {}) {
     case 'PreToolUse':
       return handlePreToolUse({
         event,
+        refreshIntervalMs: config.refreshIntervalMs,
         stateDir,
         queueDir,
         codexHome,
@@ -2185,6 +2210,7 @@ async function handleHookEvent(event, options = {}) {
     case 'PostToolUse':
       return handlePostToolUse({
         event,
+        refreshIntervalMs: config.refreshIntervalMs,
         stateDir,
         queueDir,
         codexHome,
@@ -2268,13 +2294,14 @@ async function handleSessionStart({
     otlpLogsUrl: cache.otlp_logs_url,
     nowMs,
   });
-  if (isCacheStale(cache, nowMs) || hasPendingQueueRecords(queueDir)) {
+  if (isCacheStale(cache, nowMs, config.refreshIntervalMs) || hasPendingQueueRecords(queueDir)) {
     maybeSpawnWorker(spawnFn, spawnOpts);
   }
   return { exitCode: 0, stdout: '' };
 }
 function handleUserPromptSubmit({
   event,
+  refreshIntervalMs,
   stateDir,
   queueDir,
   codexHome,
@@ -2288,7 +2315,7 @@ function handleUserPromptSubmit({
 }) {
   const { cache, compiledPolicy } = readPolicyCache(stateDir);
   if (!compiledPolicy) {
-    if (needsWorkerRefresh(cache, nowMs)) maybeSpawnWorker(spawnFn, spawnOpts);
+    if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs)) maybeSpawnWorker(spawnFn, spawnOpts);
     return {
       exitCode: 0,
       stdout: JSON.stringify({ decision: 'block', reason: NOT_LOADED }),
@@ -2314,7 +2341,7 @@ function handleUserPromptSubmit({
       nowMs,
     });
     maybeSpawnWorker(spawnFn, spawnOpts);
-  } else if (needsWorkerRefresh(cache, nowMs) || hasPendingQueueRecords(queueDir)) {
+  } else if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs) || hasPendingQueueRecords(queueDir)) {
     maybeSpawnWorker(spawnFn, spawnOpts);
   }
   if (verdict.outcome === 'block') {
@@ -2333,6 +2360,7 @@ function handleUserPromptSubmit({
 }
 function handlePreToolUse({
   event,
+  refreshIntervalMs,
   stateDir,
   queueDir,
   codexHome,
@@ -2346,7 +2374,7 @@ function handlePreToolUse({
 }) {
   const { cache, compiledPolicy } = readPolicyCache(stateDir);
   if (!compiledPolicy) {
-    if (needsWorkerRefresh(cache, nowMs)) maybeSpawnWorker(spawnFn, spawnOpts);
+    if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs)) maybeSpawnWorker(spawnFn, spawnOpts);
     return {
       exitCode: 0,
       stdout: JSON.stringify({
@@ -2391,7 +2419,7 @@ function handlePreToolUse({
       nowMs,
     });
     maybeSpawnWorker(spawnFn, spawnOpts);
-  } else if (needsWorkerRefresh(cache, nowMs) || hasPendingQueueRecords(queueDir)) {
+  } else if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs) || hasPendingQueueRecords(queueDir)) {
     maybeSpawnWorker(spawnFn, spawnOpts);
   }
   if (effectiveOutcome === 'block') {
@@ -2422,6 +2450,7 @@ function handlePreToolUse({
 }
 function handlePostToolUse({
   event,
+  refreshIntervalMs,
   stateDir,
   queueDir,
   codexHome,
@@ -2435,7 +2464,7 @@ function handlePostToolUse({
 }) {
   const { cache, compiledPolicy } = readPolicyCache(stateDir);
   if (!compiledPolicy) {
-    if (needsWorkerRefresh(cache, nowMs)) maybeSpawnWorker(spawnFn, spawnOpts);
+    if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs)) maybeSpawnWorker(spawnFn, spawnOpts);
     return {
       exitCode: 0,
       stdout: JSON.stringify({ decision: 'block', reason: NOT_LOADED }),
@@ -2476,7 +2505,7 @@ function handlePostToolUse({
       nowMs,
     });
     maybeSpawnWorker(spawnFn, spawnOpts);
-  } else if (needsWorkerRefresh(cache, nowMs) || hasPendingQueueRecords(queueDir)) {
+  } else if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs) || hasPendingQueueRecords(queueDir)) {
     maybeSpawnWorker(spawnFn, spawnOpts);
   }
   if (effectiveOutcome === 'rewrite') {

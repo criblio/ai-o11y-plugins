@@ -142,6 +142,7 @@ export async function handleHookEvent(event, options = {}) {
     case 'UserPromptSubmit':
       return handleUserPromptSubmit({
         event,
+        refreshIntervalMs: config.refreshIntervalMs,
         stateDir,
         queueDir,
         codexHome,
@@ -157,6 +158,7 @@ export async function handleHookEvent(event, options = {}) {
     case 'PreToolUse':
       return handlePreToolUse({
         event,
+        refreshIntervalMs: config.refreshIntervalMs,
         stateDir,
         queueDir,
         codexHome,
@@ -172,6 +174,7 @@ export async function handleHookEvent(event, options = {}) {
     case 'PostToolUse':
       return handlePostToolUse({
         event,
+        refreshIntervalMs: config.refreshIntervalMs,
         stateDir,
         queueDir,
         codexHome,
@@ -266,7 +269,7 @@ async function handleSessionStart({
     nowMs,
   });
 
-  if (isCacheStale(cache, nowMs) || hasPendingQueueRecords(queueDir)) {
+  if (isCacheStale(cache, nowMs, config.refreshIntervalMs) || hasPendingQueueRecords(queueDir)) {
     maybeSpawnWorker(spawnFn, spawnOpts);
   }
 
@@ -275,6 +278,7 @@ async function handleSessionStart({
 
 function handleUserPromptSubmit({
   event,
+  refreshIntervalMs,
   stateDir,
   queueDir,
   codexHome,
@@ -288,7 +292,7 @@ function handleUserPromptSubmit({
 }) {
   const { cache, compiledPolicy } = readPolicyCache(stateDir);
   if (!compiledPolicy) {
-    if (needsWorkerRefresh(cache, nowMs)) maybeSpawnWorker(spawnFn, spawnOpts);
+    if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs)) maybeSpawnWorker(spawnFn, spawnOpts);
     return {
       exitCode: 0,
       stdout: JSON.stringify({ decision: 'block', reason: NOT_LOADED }),
@@ -316,7 +320,7 @@ function handleUserPromptSubmit({
       nowMs,
     });
     maybeSpawnWorker(spawnFn, spawnOpts);
-  } else if (needsWorkerRefresh(cache, nowMs) || hasPendingQueueRecords(queueDir)) {
+  } else if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs) || hasPendingQueueRecords(queueDir)) {
     maybeSpawnWorker(spawnFn, spawnOpts);
   }
 
@@ -338,6 +342,7 @@ function handleUserPromptSubmit({
 
 function handlePreToolUse({
   event,
+  refreshIntervalMs,
   stateDir,
   queueDir,
   codexHome,
@@ -351,7 +356,7 @@ function handlePreToolUse({
 }) {
   const { cache, compiledPolicy } = readPolicyCache(stateDir);
   if (!compiledPolicy) {
-    if (needsWorkerRefresh(cache, nowMs)) maybeSpawnWorker(spawnFn, spawnOpts);
+    if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs)) maybeSpawnWorker(spawnFn, spawnOpts);
     return {
       exitCode: 0,
       stdout: JSON.stringify({
@@ -400,7 +405,7 @@ function handlePreToolUse({
       nowMs,
     });
     maybeSpawnWorker(spawnFn, spawnOpts);
-  } else if (needsWorkerRefresh(cache, nowMs) || hasPendingQueueRecords(queueDir)) {
+  } else if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs) || hasPendingQueueRecords(queueDir)) {
     maybeSpawnWorker(spawnFn, spawnOpts);
   }
 
@@ -435,6 +440,7 @@ function handlePreToolUse({
 
 function handlePostToolUse({
   event,
+  refreshIntervalMs,
   stateDir,
   queueDir,
   codexHome,
@@ -448,7 +454,7 @@ function handlePostToolUse({
 }) {
   const { cache, compiledPolicy } = readPolicyCache(stateDir);
   if (!compiledPolicy) {
-    if (needsWorkerRefresh(cache, nowMs)) maybeSpawnWorker(spawnFn, spawnOpts);
+    if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs)) maybeSpawnWorker(spawnFn, spawnOpts);
     return {
       exitCode: 0,
       stdout: JSON.stringify({ decision: 'block', reason: NOT_LOADED }),
@@ -496,7 +502,7 @@ function handlePostToolUse({
       nowMs,
     });
     maybeSpawnWorker(spawnFn, spawnOpts);
-  } else if (needsWorkerRefresh(cache, nowMs) || hasPendingQueueRecords(queueDir)) {
+  } else if (needsWorkerRefresh(cache, nowMs, refreshIntervalMs) || hasPendingQueueRecords(queueDir)) {
     maybeSpawnWorker(spawnFn, spawnOpts);
   }
 

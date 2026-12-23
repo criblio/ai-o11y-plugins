@@ -102,7 +102,7 @@ export async function runDoctor(options = {}) {
       `Cache present without active policy (last_error=${cache.last_error ?? 'none'}, pending_queue=${queueCount}).`,
     );
   } else {
-    const stale = isCacheStale(cache, nowMs);
+    const stale = isCacheStale(cache, nowMs, config.refreshIntervalMs);
     addCheck(
       'cache',
       stale ? 'warn' : 'ok',

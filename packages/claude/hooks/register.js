@@ -115,7 +115,7 @@ async function onSessionStart($, e, next) {
   initialLoad.started = true;
   timers = [
     $.clock.after(0, () => initialize($)),
-    $.clock.every(REFRESH_INTERVAL_MS, () => refreshPolicy($)),
+    $.clock.every(config.refreshIntervalMs, () => refreshPolicy($)),
     $.clock.every(FLUSH_INTERVAL_MS, () => flushReports($)),
   ];
   return next(e);

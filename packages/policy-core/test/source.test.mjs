@@ -63,10 +63,21 @@ test('readConfig fills the defaults and trims the API URL', () => {
   assert.equal(config.authUrl, DEFAULT_AUTH_URL);
   assert.equal(config.authAudience, DEFAULT_AUTH_AUDIENCE);
   assert.equal(config.otlpEndpoint, '');
+  assert.equal(config.refreshIntervalMs, 30 * 60 * 1000);
   assert.equal(
     policyUrl(config.apiUrl),
     'https://tenant.example.com/api/v1/m/default_search/search/macros/ai_o11y_policy',
   );
+});
+
+test('readConfig parses and clamps policy_refresh_minutes to [5, 1440] with 30m default', () => {
+  assert.equal(readConfig({ ...OPTIONS, policy_refresh_minutes: 120 }).refreshIntervalMs, 120 * 60 * 1000);
+  assert.equal(readConfig({ ...OPTIONS, policy_refresh_minutes: '60' }).refreshIntervalMs, 60 * 60 * 1000);
+  assert.equal(readConfig({ ...OPTIONS, policy_refresh_minutes: 1 }).refreshIntervalMs, 5 * 60 * 1000);
+  assert.equal(readConfig({ ...OPTIONS, policy_refresh_minutes: 9999 }).refreshIntervalMs, 1440 * 60 * 1000);
+  assert.equal(readConfig({ ...OPTIONS, policy_refresh_minutes: 0 }).refreshIntervalMs, 30 * 60 * 1000);
+  assert.equal(readConfig({ ...OPTIONS, policy_refresh_minutes: -10 }).refreshIntervalMs, 30 * 60 * 1000);
+  assert.equal(readConfig({ ...OPTIONS, policy_refresh_minutes: 'invalid' }).refreshIntervalMs, 30 * 60 * 1000);
 });
 
 test('the endpoint path exchanges client credentials, then GETs the Search Macro with the token', async () => {

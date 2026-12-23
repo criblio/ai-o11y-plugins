@@ -161,7 +161,7 @@ For air-gapped or MDM file-distributed endpoints:
 Configuration is resolved in strict order (highest to lowest):
 
 1. **Managed system config:** `CRIBL_POLICY_MANAGED_CONFIG` (testing override) → `/etc/codex/cribl-policy.json` (Unix) or `%ProgramData%\OpenAI\Codex\cribl-policy.json` (Windows). If `"managed_only": true`, layers 2 and 3 are ignored.
-2. **Environment variables:** `CRIBL_POLICY_CONFIG` (file path), then `CRIBL_API_URL`, `CRIBL_POLICY_MACRO`, `CRIBL_CLIENT_ID`, `CRIBL_CLIENT_SECRET`, `CRIBL_CLIENT_SECRET_FILE`, `CRIBL_AUTH_URL`, `CRIBL_AUTH_AUDIENCE`, `CRIBL_POLICY_FILE`, `CRIBL_OTLP_ENDPOINT`, `CRIBL_POLICY_USER_EMAIL`, `CRIBL_POLICY_USER_ID`.
+2. **Environment variables:** `CRIBL_POLICY_CONFIG` (file path), then `CRIBL_API_URL`, `CRIBL_POLICY_MACRO`, `CRIBL_CLIENT_ID`, `CRIBL_CLIENT_SECRET`, `CRIBL_CLIENT_SECRET_FILE`, `CRIBL_AUTH_URL`, `CRIBL_AUTH_AUDIENCE`, `CRIBL_POLICY_FILE`, `CRIBL_OTLP_ENDPOINT`, `CRIBL_POLICY_REFRESH_MINUTES`, `CRIBL_POLICY_USER_EMAIL`, `CRIBL_POLICY_USER_ID`.
 3. **User config files:** `$PLUGIN_DATA/config.json` (when `PLUGIN_DATA` is set) → `$CODEX_HOME/cribl-policy.json` (default `~/.codex/cribl-policy.json`).
 
 **Credentials and caching:**
@@ -170,6 +170,7 @@ Configuration is resolved in strict order (highest to lowest):
 - OAuth bearer tokens are kept strictly in process memory and are **never** written to disk (no `token-cache.json`).
 - State directory resolution: `CRIBL_POLICY_STATE_DIR` → `PLUGIN_DATA` → `<CODEX_HOME>/cribl-ai-o11y-policy` (created with mode `0700`).
 - `policy-cache.json` and queue files under `<stateDir>/queue/` are written atomically with mode `0600`.
+- **Policy refresh interval:** Optional `policy_refresh_minutes` (or `CRIBL_POLICY_REFRESH_MINUTES`) configures how often the detached worker refreshes the policy (default `30` minutes, clamped to `5`–`1440` minutes). Increasing this value reduces OAuth M2M token exchanges on large fleets.
 
 ## Identity and Version Resolution
 

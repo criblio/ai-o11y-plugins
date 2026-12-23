@@ -647,9 +647,23 @@ async function sendBatches(io, state, options) {
 // ../policy-core/src/source.js
 var DEFAULT_AUTH_URL = 'https://login.cribl.cloud/oauth/token';
 var DEFAULT_AUTH_AUDIENCE = 'https://api.cribl.cloud';
-var REFRESH_INTERVAL_MS = 30 * 60 * 1e3;
+var DEFAULT_REFRESH_MINUTES = 30;
+var MIN_REFRESH_MINUTES = 5;
+var MAX_REFRESH_MINUTES = 1440;
+var REFRESH_INTERVAL_MS = DEFAULT_REFRESH_MINUTES * 60 * 1e3;
 var DEFAULT_POLICY_MACRO = 'ai_o11y_policy';
 var TOKEN_EARLY_MS = 60 * 1e3;
+function parseRefreshIntervalMs(value) {
+  let num = NaN;
+  if (typeof value === 'number') {
+    num = value;
+  } else if (typeof value === 'string' && value.trim()) {
+    num = Number(value.trim());
+  }
+  if (!Number.isFinite(num) || num <= 0) return REFRESH_INTERVAL_MS;
+  const clamped = Math.min(MAX_REFRESH_MINUTES, Math.max(MIN_REFRESH_MINUTES, Math.round(num)));
+  return clamped * 60 * 1e3;
+}
 function readConfig(options) {
   const text = (key, fallback = '') => {
     const value = options && typeof options[key] === 'string' ? options[key].trim() : '';
@@ -664,6 +678,7 @@ function readConfig(options) {
     authAudience: text('cribl_auth_audience', DEFAULT_AUTH_AUDIENCE),
     policyFile: text('policy_file'),
     otlpEndpoint: text('otlp_endpoint'),
+    refreshIntervalMs: parseRefreshIntervalMs(options?.policy_refresh_minutes),
   };
 }
 var parseConfig = readConfig;
@@ -813,11 +828,14 @@ export {
   DEFAULT_AUTH_URL,
   DEFAULT_CLIENT,
   DEFAULT_POLICY_MACRO,
+  DEFAULT_REFRESH_MINUTES,
   HEARTBEAT_BODY,
   MAX_BATCHES_PER_FLUSH,
+  MAX_REFRESH_MINUTES,
   MAX_SCAN_CHARS,
   MAX_SCAN_DEPTH,
   MAX_SCAN_STRINGS,
+  MIN_REFRESH_MINUTES,
   POLICY_ACTIONS,
   POLICY_SCHEMA_VERSION,
   POLICY_SURFACES,
@@ -857,6 +875,7 @@ export {
   parseConfig,
   parsePolicyDocument,
   parsePolicyResponse,
+  parseRefreshIntervalMs,
   persistQueue,
   policyUrl,
   queueFileName,

@@ -10,11 +10,30 @@ export { parsePolicyResponse };
 
 export const DEFAULT_AUTH_URL = 'https://login.cribl.cloud/oauth/token';
 export const DEFAULT_AUTH_AUDIENCE = 'https://api.cribl.cloud';
-export const REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+export const DEFAULT_REFRESH_MINUTES = 30;
+export const MIN_REFRESH_MINUTES = 5;
+export const MAX_REFRESH_MINUTES = 1440;
+export const REFRESH_INTERVAL_MS = DEFAULT_REFRESH_MINUTES * 60 * 1000;
 /** The Search Macro in `default_search` that AI Observability publishes the policy envelope to. */
 export const DEFAULT_POLICY_MACRO = 'ai_o11y_policy';
 /** A token is renewed this long before the expiry the server gave. */
 const TOKEN_EARLY_MS = 60 * 1000;
+
+/**
+ * Parses an optional refresh interval in minutes, defaulting to 30 minutes and clamping
+ * valid numeric values to `[5, 1440]` (5 minutes to 24 hours).
+ */
+export function parseRefreshIntervalMs(value) {
+  let num = NaN;
+  if (typeof value === 'number') {
+    num = value;
+  } else if (typeof value === 'string' && value.trim()) {
+    num = Number(value.trim());
+  }
+  if (!Number.isFinite(num) || num <= 0) return REFRESH_INTERVAL_MS;
+  const clamped = Math.min(MAX_REFRESH_MINUTES, Math.max(MIN_REFRESH_MINUTES, Math.round(num)));
+  return clamped * 60 * 1000;
+}
 
 export function readConfig(options) {
   const text = (key, fallback = '') => {
@@ -30,6 +49,7 @@ export function readConfig(options) {
     authAudience: text('cribl_auth_audience', DEFAULT_AUTH_AUDIENCE),
     policyFile: text('policy_file'),
     otlpEndpoint: text('otlp_endpoint'),
+    refreshIntervalMs: parseRefreshIntervalMs(options?.policy_refresh_minutes),
   };
 }
 

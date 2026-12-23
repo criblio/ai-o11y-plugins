@@ -5,6 +5,9 @@ export { parsePolicyResponse, type ParsedPolicyResponse } from './policy.js';
 
 export declare const DEFAULT_AUTH_URL: string;
 export declare const DEFAULT_AUTH_AUDIENCE: string;
+export declare const DEFAULT_REFRESH_MINUTES: number;
+export declare const MIN_REFRESH_MINUTES: number;
+export declare const MAX_REFRESH_MINUTES: number;
 export declare const REFRESH_INTERVAL_MS: number;
 export declare const DEFAULT_POLICY_MACRO: string;
 
@@ -17,6 +20,7 @@ export interface RawPolicyConfig {
   cribl_auth_audience?: string;
   policy_file?: string;
   otlp_endpoint?: string;
+  policy_refresh_minutes?: number | string;
 }
 
 export interface PolicySourceConfig {
@@ -28,6 +32,7 @@ export interface PolicySourceConfig {
   authAudience: string;
   policyFile: string;
   otlpEndpoint: string;
+  refreshIntervalMs: number;
 }
 
 export interface PolicyState {
@@ -66,6 +71,7 @@ export declare class SourceError extends Error {
   constructor(message: string, status?: number);
 }
 
+export declare function parseRefreshIntervalMs(value?: number | string | null): number;
 export declare function readConfig(options?: RawPolicyConfig | null): PolicySourceConfig;
 export declare const parseConfig: typeof readConfig;
 export declare function initialPolicyState(): PolicyState;

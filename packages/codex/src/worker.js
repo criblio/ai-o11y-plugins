@@ -266,7 +266,7 @@ export async function runWorker(options = {}) {
     let refreshed = false;
 
     const nowMs = now();
-    if (options.forceRefresh || needsWorkerRefresh(cache, nowMs)) {
+    if (options.forceRefresh || needsWorkerRefresh(cache, nowMs, config.refreshIntervalMs)) {
       refreshed = true;
       const sourceIo = options.sourceIo ?? createSourceIo({ timeoutMs: WORKER_HTTP_TIMEOUT_MS });
       const tokens = { value: null, expiresAt: 0 };
